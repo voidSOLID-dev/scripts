@@ -1,0 +1,10 @@
+# scripts
+
+Scripts personales de Roberto, cada uno en el nivel superior.
+Solo cuando un script depende de otros archivos se le crea su carpeta.
+Cada script documenta con comentarios, dentro de el, lo que hace.
+
+- `tdd-crear-proyecto.sh` — configura el entorno TDD C++23 en Arch
+  Linux (idempotente), pide el nombre de un proyecto nuevo, lo crea en
+  `~/Code/<nombre>` con hola mundo y su prueba Catch2, compila, corre
+  la prueba y guia para subirlo a GitHub.
