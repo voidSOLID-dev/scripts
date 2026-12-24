@@ -10,7 +10,12 @@
 #      ni romper nada.
 #   2. Pide el nombre de un proyecto nuevo y lo crea en ~/Code/<nombre>
 #      (en los equipos de Roberto los repos y proyectos viven en Code).
-#      Si ya existe, se detiene sin sobrescribir.
+#      Si ya existe, se detiene sin sobrescribir. El nombre no se
+#      transforma en silencio: si trae espacios, acentos u otros
+#      caracteres, se detiene y explica cuales se aceptan.
+#      En una maquina nueva, si Git aun no tiene identidad
+#      (user.name y user.email), la pide y la guarda global antes
+#      de crear nada: sin ella el primer commit fallaria al final.
 #   3. El proyecto empieza siempre con "hola mundo" y su prueba:
 #      saludo() en src/, prueba Catch2 en tests/, C++23, sanitizers
 #      AddressSanitizer y UndefinedBehaviorSanitizer en Debug.
@@ -35,10 +40,38 @@ PAQUETES=(base-devel gcc clang cmake ninja gdb lldb catch2 gcovr git github-cli 
 echo "Instalando/verificando paquetes: ${PAQUETES[*]}"
 sudo pacman -Syu --needed --noconfirm "${PAQUETES[@]}"
 
-# --- 2. Nombre del proyecto ---
+# --- 2. Identidad de Git (en una maquina nueva puede no existir) ---
+# Sin user.name y user.email, "git commit" falla. Se comprueba aqui,
+# antes de crear el proyecto, para no morir al final con el proyecto
+# ya creado y sin poder re-correr el script con el mismo nombre.
+if [ -z "$(git config user.name || true)" ] || \
+   [ -z "$(git config user.email || true)" ]; then
+  echo "Git todavia no tiene identidad en esta maquina."
+  echo "Se guarda una sola vez, global, para todos tus repositorios."
+  read -r -p "Tu nombre para los commits: " GIT_NOMBRE
+  read -r -p "Tu correo para los commits: " GIT_CORREO
+  if [ -z "$GIT_NOMBRE" ] || [ -z "$GIT_CORREO" ]; then
+    echo "Sin identidad no puedo hacer el primer commit. Abortando"
+    echo "antes de crear nada. Puedes fijarla a mano con:"
+    echo "  git config --global user.name \"Tu Nombre\""
+    echo "  git config --global user.email \"tu@correo\""
+    exit 1
+  fi
+  git config --global user.name "$GIT_NOMBRE"
+  git config --global user.email "$GIT_CORREO"
+fi
+
+# --- 3. Nombre del proyecto ---
+# No se limpia en silencio: transformar "Gestion de Clientes" en otro
+# nombre sin avisar esconderia un cambio. Si el nombre no es valido
+# tal cual, se explica y se detiene; tu eliges el nombre exacto.
 read -r -p "Nombre del proyecto nuevo: " NOMBRE
-NOMBRE="$(echo "$NOMBRE" | tr -cd '[:alnum:]_-')"
-[ -n "$NOMBRE" ] || { echo "Nombre vacio. Abortando."; exit 1; }
+if ! [[ "$NOMBRE" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
+  echo "Nombre no aceptado: \"$NOMBRE\""
+  echo "Debe empezar con letra y usar solo letras sin acento, digitos,"
+  echo "guion y guion bajo, sin espacios. Ejemplo: GestionDeClientes"
+  exit 1
+fi
 DIR="$HOME/Code/$NOMBRE"
 if [ -e "$DIR" ]; then
   echo "Ya existe $DIR; no lo sobrescribo. Elige otro nombre."
@@ -47,7 +80,7 @@ fi
 mkdir -p "$DIR/src" "$DIR/tests"
 cd "$DIR"
 
-# --- 3. Archivos del proyecto ---
+# --- 4. Archivos del proyecto ---
 cat > CMakeLists.txt <<'EOF'
 cmake_minimum_required(VERSION 3.25)
 project(NOMBRE_PROYECTO LANGUAGES CXX)
@@ -55,6 +88,16 @@ project(NOMBRE_PROYECTO LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+# compile_commands.json en build/: es el mapa que clangd (el servidor
+# de lenguaje que usa Kate) necesita para autocompletar y navegar
+# sabiendo que es C++23 y donde estan los encabezados.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# Cobertura apagada por omision: se enciende solo en una carpeta de
+# compilacion aparte (ver README), para no mezclarla con el ciclo
+# diario. gcovr lee los datos que deja --coverage al correr pruebas.
+option(COBERTURA "Instrumentar para medir cobertura con gcovr" OFF)
 
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Debug)
@@ -64,6 +107,10 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
   add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
   add_link_options(-fsanitize=address,undefined)
+endif()
+if(COBERTURA)
+  add_compile_options(--coverage)
+  add_link_options(--coverage)
 endif()
 
 add_library(nucleo src/saludo.cpp)
@@ -114,6 +161,7 @@ EOF
 
 cat > .gitignore <<'EOF'
 build/
+build-cobertura/
 EOF
 
 cat > README.md <<EOF
@@ -134,6 +182,13 @@ Proyecto C++23 con TDD (Catch2), CMake + Ninja y sanitizers en Debug.
 - **Sanitizers** (AddressSanitizer y UndefinedBehaviorSanitizer):
   vigilan la memoria y el comportamiento indefinido mientras corren
   las pruebas en Debug. Cazan errores que ninguna asercion ve.
+- **clangd**: el servidor de lenguaje que Kate usa para autocompletar
+  y navegar. Lee build/compile_commands.json, que CMake genera
+  porque el proyecto lo pide; sin ese archivo clangd adivina.
+  clang-format y clang-tidy vienen en el mismo paquete clang de
+  Arch y usan ese mismo mapa.
+- **gcovr**: mide que lineas tocaron las pruebas. Necesita una
+  compilacion instrumentada aparte, ver Cobertura abajo.
 - **build/**: carpeta de compilacion, separada de las fuentes y
   fuera de Git (.gitignore). Borrarla no pierde nada: se regenera.
 
@@ -163,6 +218,18 @@ bien, corre las pruebas):
 \`\`\`sh
 cmake --build build && ctest --test-dir build --output-on-failure
 \`\`\`
+
+## Cobertura (cuando quieras medirla)
+En una carpeta aparte, para no mezclarla con el ciclo diario:
+\`\`\`sh
+cmake -S . -B build-cobertura -G Ninja -DCOBERTURA=ON
+cmake --build build-cobertura
+ctest --test-dir build-cobertura
+gcovr --root . build-cobertura
+\`\`\`
+- \`-DCOBERTURA=ON\` instrumenta el codigo al compilar.
+- Las pruebas dejan los datos de que lineas se ejecutaron.
+- \`gcovr\` resume esos datos: que porcentaje cubren tus pruebas.
 
 ## El ritmo TDD
 1. Escribe una prueba que falle (rojo): declara lo que debe pasar.
@@ -212,20 +279,20 @@ cat > .kateproject.build <<EOF
 }
 EOF
 
-# --- 4. Compilar y probar: debe pasar antes de terminar ---
+# --- 5. Compilar y probar: debe pasar antes de terminar ---
 echo "Compilando y corriendo la prueba..."
 cmake -S . -B build -G Ninja
 cmake --build build
 ctest --test-dir build --output-on-failure
 ./build/"$NOMBRE"
 
-# --- 5. Git local ---
+# --- 6. Git local ---
 git init -b main >/dev/null
 git add -A
 git commit -m "Hola mundo con su prueba (C++23, Catch2)" >/dev/null
 echo "Repositorio local creado en $DIR"
 
-# --- 6. Guia para subirlo a GitHub ---
+# --- 7. Guia para subirlo a GitHub ---
 cat <<EOF
 
 === Subirlo a GitHub ===
