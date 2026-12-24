@@ -75,28 +75,26 @@ sugerir_nombre() {
   # acento en la o se sugiere como GestionDeClientes.
   printf '%s' "$1" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null     | awk '{ for (i=1;i<=NF;i++) { $i=toupper(substr($i,1,1)) substr($i,2) } print }' OFS=     | tr -cd '[:alnum:]_-'
 }
+read -r -p "Nombre del proyecto nuevo: " NOMBRE
 while true; do
-  read -r -p "Nombre del proyecto nuevo: " NOMBRE
   if [[ "$NOMBRE" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
-    : # valido tal cual
-  else
-    SUGERIDO="$(sugerir_nombre "$NOMBRE")"
-    echo "Ese nombre no sirve tal cual: debe empezar con letra y usar"
-    echo "solo letras sin acento, digitos, guion y guion bajo, sin espacios."
-    if [[ "$SUGERIDO" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
-      read -r -p "Sugerencia: $SUGERIDO  [Enter para aceptarla, o escribe otro nombre]: " RESPUESTA
-      NOMBRE="${RESPUESTA:-$SUGERIDO}"
-    else
-      continue
+    DIR="$HOME/Code/$NOMBRE"
+    if [ ! -e "$DIR" ]; then
+      break
     fi
-    [[ "$NOMBRE" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]] || continue
-  fi
-  DIR="$HOME/Code/$NOMBRE"
-  if [ -e "$DIR" ]; then
-    echo "Ya existe $DIR; no lo sobrescribo. Elige otro nombre."
+    echo "Ya existe $DIR; no lo sobrescribo."
+    read -r -p "Escribe otro nombre: " NOMBRE
     continue
   fi
-  break
+  SUGERIDO="$(sugerir_nombre "$NOMBRE")"
+  echo "Ese nombre no sirve tal cual: debe empezar con letra y usar"
+  echo "solo letras sin acento, digitos, guion y guion bajo, sin espacios."
+  if [[ "$SUGERIDO" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
+    read -r -p "Sugerencia: $SUGERIDO  [Enter para aceptarla, o escribe otro nombre]: " RESPUESTA
+    NOMBRE="${RESPUESTA:-$SUGERIDO}"
+  else
+    read -r -p "Escribe otro nombre: " NOMBRE
+  fi
 done
 mkdir -p "$DIR/src" "$DIR/tests"
 cd "$DIR"
