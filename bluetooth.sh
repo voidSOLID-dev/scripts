@@ -342,3 +342,42 @@ main() {
 }
 
 main "$@"
+
+# --- Log de comandos equivalentes ---
+# Al final se deja un log con los comandos que habriamos ejecutado a
+# mano en la consola para lograr lo mismo, y que hace cada uno.
+LOG_BLUETOOTH="$HOME/Code/log-bluetooth.txt"
+cat > "$LOG_BLUETOOTH" <<'EOF'
+Log de comandos equivalentes a bluetooth.sh
+
+Preparar el adaptador:
+1. sudo pacman -S --needed bluez bluez-utils
+   Instala bluetoothctl si falta.
+2. sudo systemctl enable --now bluetooth.service
+   Activa e inicia el servicio Bluetooth.
+3. sudo rfkill unblock bluetooth
+   Desbloquea el adaptador si estaba bloqueado por software.
+4. bluetoothctl power on
+   Enciende el adaptador.
+
+Conectar un dispositivo ya emparejado:
+5. bluetoothctl devices Paired
+   Lista los dispositivos emparejados conocidos.
+6. bluetoothctl connect MAC
+   Conecta el dispositivo de esa MAC.
+
+Emparejar uno nuevo:
+7. bluetoothctl scan on
+   Busca dispositivos cercanos (Ctrl+C detiene).
+8. bluetoothctl pair MAC
+   Empareja el dispositivo de esa MAC.
+9. bluetoothctl trust MAC
+   Lo marca confiable para que reconecte solo.
+10. bluetoothctl connect MAC
+    Lo conecta despues de emparejar.
+
+Desemparejar:
+11. bluetoothctl remove MAC
+    Elimina el dispositivo registrado de esa MAC.
+EOF
+echo "Log de comandos equivalentes: $LOG_BLUETOOTH"

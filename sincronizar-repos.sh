@@ -87,3 +87,27 @@ done
 
 echo
 echo "Listo."
+
+# --- Log de comandos equivalentes ---
+# Al final se deja un log con los comandos que habriamos ejecutado a
+# mano en la consola para lograr lo mismo, y que hace cada uno.
+LOG="$HOME/Code/log-sincronizar-repos.txt"
+{
+  echo "Log de comandos equivalentes a sincronizar-repos.sh"
+  echo
+  for r in "${ELEGIDOS[@]}"; do
+    echo "Repositorio: $(basename "$r")"
+    echo "1. cd $r"
+    echo "   Entra al repositorio elegido; los demas quedan intactos."
+    echo "2. git fetch origin"
+    echo "   Baja de GitHub lo ultimo, sin tocar tu copia todavia."
+    echo "3. git reset --hard origin/main"
+    echo "   Descarta los cambios locales y deja la copia igual a GitHub."
+    echo "4. git clean -fd"
+    echo "   Borra archivos y carpetas sin rastrear."
+    echo "5. find . -path ./.git -prune -o -type f -name '*.sh' -print0 | xargs -0 -r chmod +x"
+    echo "   Da permiso de ejecucion a los .sh del repositorio."
+    echo
+  done
+} > "$LOG"
+echo "Log de comandos equivalentes: $LOG"

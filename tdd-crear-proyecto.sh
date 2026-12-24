@@ -341,3 +341,34 @@ El mismo ciclo en un solo comando:
   cmake --build build && ctest --test-dir build --output-on-failure
 El README del proyecto explica que hace cada cosa, paso a paso.
 EOF
+
+# --- Log de comandos equivalentes ---
+# Al final se deja un log con los comandos que habriamos ejecutado a
+# mano en la consola para lograr lo mismo, y que hace cada uno.
+LOG="$DIR/log-comandos.txt"
+cat > "$LOG" <<EOF
+Log de comandos equivalentes a tdd-crear-proyecto.sh ($NOMBRE)
+
+1. sudo pacman -Syu --needed base-devel gcc clang cmake ninja gdb lldb catch2 gcovr git github-cli kate
+   Instala o verifica el entorno TDD en Arch, sin reinstalar lo que ya esta.
+2. mkdir -p ~/Code/$NOMBRE/src ~/Code/$NOMBRE/tests
+   Crea el proyecto en Code, con fuentes y pruebas separadas.
+3. Crear CMakeLists.txt, src/saludo.h, src/saludo.cpp, src/main.cpp,
+   tests/test_saludo.cpp, .gitignore, README.md, .kateproject y
+   .kateproject.build
+   El hola mundo, su prueba Catch2, la documentacion y Kate.
+4. cmake -S . -B build -G Ninja
+   Configura el proyecto: fuentes aqui, compilacion en build/, Ninja.
+5. cmake --build build
+   Compila solo lo que cambio.
+6. ctest --test-dir build --output-on-failure
+   Corre las pruebas y muestra el detalle solo si alguna falla.
+7. ./build/$NOMBRE
+   Ejecuta el programa.
+8. git init -b main && git add -A && git commit -m "Hola mundo con su prueba (C++23, Catch2)"
+   Crea el repositorio local con el primer commit.
+9. gh repo create $NOMBRE --public --source=. --push
+   Crea el repositorio en GitHub y hace el primer push
+   (--private si elegiste privado).
+EOF
+echo "Log de comandos equivalentes: $LOG"
