@@ -97,7 +97,9 @@ while true; do
     read -r -p "Escribe otro nombre: " NOMBRE
   fi
 done
-read -r -p "Marco de pruebas: [Enter=Catch2 estable, 23=Catch23 prelanzamiento]: " MARCO
+read -r -p "Marco de pruebas: [Enter=Catch23, 2=Catch2 estable]: " MARCO
+# Catch23 es la opcion predeterminada; solo "2" elige Catch2 estable.
+[ "$MARCO" = "2" ] || MARCO="23"
 mkdir -p "$DIR/src" "$DIR/tests"
 cd "$DIR"
 
@@ -192,18 +194,12 @@ EOF
 
 if [ "$MARCO" = "23" ]; then
 cat > tests/test_saludo.cpp <<'EOF'
-#include "catch23/test.h"
-#include "catch23/main.h"
-#include "catch23/console_reporter.h"
-#include "catch23/runner.h"
-
+#include "catch23.h"
 #include "saludo.h"
 
 TEST("El saludo inicial es hola mundo") {
     REQUIRE(saludo() == "Hola, mundo");
 }
-
-CATCH23_MIN_MAIN()
 EOF
 else
 cat > tests/test_saludo.cpp <<'EOF'
@@ -342,6 +338,10 @@ cmake -S . -B build -G Ninja
 cmake --build build
 ctest --test-dir build --output-on-failure
 ./build/"$NOMBRE"
+
+# Licencia GPL-2.0 unicamente: el texto oficial va en LICENSE y
+# entra en el primer commit, para que el repo nazca licenciado.
+curl -fsSL https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt -o LICENSE
 
 # --- 6. Git local ---
 git init -b main >/dev/null
