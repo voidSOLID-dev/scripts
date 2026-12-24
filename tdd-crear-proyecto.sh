@@ -62,21 +62,40 @@ if [ -z "$(git config user.name || true)" ] || \
 fi
 
 # --- 3. Nombre del proyecto ---
-# No se limpia en silencio: transformar "Gestion de Clientes" en otro
-# nombre sin avisar esconderia un cambio. Si el nombre no es valido
-# tal cual, se explica y se detiene; tu eliges el nombre exacto.
-read -r -p "Nombre del proyecto nuevo: " NOMBRE
-if ! [[ "$NOMBRE" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
-  echo "Nombre no aceptado: \"$NOMBRE\""
-  echo "Debe empezar con letra y usar solo letras sin acento, digitos,"
-  echo "guion y guion bajo, sin espacios. Ejemplo: GestionDeClientes"
-  exit 1
-fi
-DIR="$HOME/Code/$NOMBRE"
-if [ -e "$DIR" ]; then
-  echo "Ya existe $DIR; no lo sobrescribo. Elige otro nombre."
-  exit 1
-fi
+# No se transforma en silencio: si el nombre no es valido tal cual
+# (espacios, acentos), se sugiere una version valida y tu decides:
+# Enter acepta la sugerencia, o escribes un nombre nuevo. Nunca se
+# suspende la operacion por el nombre; se pregunta hasta tener uno
+# valido y libre.
+sugerir_nombre() {
+  # Quita acentos, une las palabras con mayuscula inicial y deja solo
+  # letras, digitos, guion y guion bajo. "Gestion de Clientes" con
+  # acento en la o se sugiere como GestionDeClientes.
+  printf '%s' "$1" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null     | awk '{ for (i=1;i<=NF;i++) { $i=toupper(substr($i,1,1)) substr($i,2) } print }' OFS=     | tr -cd '[:alnum:]_-'
+}
+while true; do
+  read -r -p "Nombre del proyecto nuevo: " NOMBRE
+  if [[ "$NOMBRE" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
+    : # valido tal cual
+  else
+    SUGERIDO="$(sugerir_nombre "$NOMBRE")"
+    echo "Ese nombre no sirve tal cual: debe empezar con letra y usar"
+    echo "solo letras sin acento, digitos, guion y guion bajo, sin espacios."
+    if [[ "$SUGERIDO" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
+      read -r -p "Sugerencia: $SUGERIDO  [Enter para aceptarla, o escribe otro nombre]: " RESPUESTA
+      NOMBRE="${RESPUESTA:-$SUGERIDO}"
+    else
+      continue
+    fi
+    [[ "$NOMBRE" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]] || continue
+  fi
+  DIR="$HOME/Code/$NOMBRE"
+  if [ -e "$DIR" ]; then
+    echo "Ya existe $DIR; no lo sobrescribo. Elige otro nombre."
+    continue
+  fi
+  break
+done
 mkdir -p "$DIR/src" "$DIR/tests"
 cd "$DIR"
 
