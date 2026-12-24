@@ -363,7 +363,9 @@ ctest --test-dir build --output-on-failure
 
 # Licencia GPL-2.0 unicamente: el texto oficial va en LICENSE y
 # entra en el primer commit, para que el repo nazca licenciado.
-curl -fsSL https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt -o LICENSE
+echo "Descargando licencia GPL-2.0..."
+curl -fsSL --connect-timeout 10 --max-time 30 https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt -o LICENSE \
+  || curl -fsSL --connect-timeout 10 --max-time 30 https://raw.githubusercontent.com/github/choosealicense.com/gh-pages/_licenses/gpl-2.0.txt -o LICENSE
 
 # --- 6. Git local ---
 git init -b main >/dev/null
