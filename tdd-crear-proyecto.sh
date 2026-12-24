@@ -72,8 +72,9 @@ fi
 sugerir_nombre() {
   # Quita acentos, une las palabras con mayuscula inicial y deja solo
   # letras, digitos, guion y guion bajo. "Gestion de Clientes" con
-  # acento en la o se sugiere como GestionDeClientes.
-  printf '%s' "$1" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null     | awk '{ for (i=1;i<=NF;i++) { $i=toupper(substr($i,1,1)) substr($i,2) } print }' OFS=     | tr -cd '[:alnum:]_-'
+  # acento en la o se sugiere como gestionDeClientes.
+  printf '%s' "$1" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null     | awk '{ for (i=1;i<=NF;i++) { $i=toupper(substr($i,1,1)) substr($i,2) } print }' OFS=     | tr -cd '[:alnum:]_-' \
+    | awk '{ print tolower(substr($0,1,1)) substr($0,2) }'
 }
 read -r -p "Nombre del proyecto nuevo: " NOMBRE
 while true; do
