@@ -5,11 +5,15 @@
 # Que hace:
 #   1. Lista los repositorios Git que viven dentro de ~/Code (en los
 #      equipos de Roberto los repos y proyectos van en Code).
-#   2. Pide confirmacion, porque el paso siguiente es destructivo.
-#   3. Para cada repositorio: descarta TODOS los cambios locales sin
+#   2. Permite elegir UN repositorio (o todos); los demas quedan
+#      intactos. Pide confirmacion, porque el paso siguiente es
+#      destructivo.
+#   3. Para el elegido: descarta TODOS los cambios locales sin
 #      confirmar (modificados y sin rastrear) y deja la copia local
 #      exactamente igual a la version actual de GitHub
 #      (git fetch + git reset --hard origin/<rama> + git clean -fd).
+#   4. Antes de finalizar, da permiso de ejecucion a los .sh del
+#      repositorio sincronizado.
 #
 # Para que sirve:
 #   Cuando una copia local se ensucio (por ejemplo, el permiso de
@@ -41,20 +45,41 @@ if [ "${#REPOS[@]}" -eq 0 ]; then
 fi
 
 echo "Repositorios dentro de $BASE:"
-for r in "${REPOS[@]}"; do echo "  - $(basename "$r")"; done
+i=1
+for r in "${REPOS[@]}"; do echo "  $i) $(basename "$r")"; i=$((i+1)); done
+echo "  0) Todos"
 echo
-echo "Se descartaran los cambios locales sin confirmar de TODOS ellos"
-echo "y quedaran iguales a la version actual de GitHub."
+read -r -p "Elige el numero del repositorio a sincronizar: " ELECCION
+if [ "$ELECCION" = "0" ]; then
+  ELEGIDOS=("${REPOS[@]}")
+elif [[ "$ELECCION" =~ ^[0-9]+$ ]] && [ "$ELECCION" -ge 1 ] && [ "$ELECCION" -le "${#REPOS[@]}" ]; then
+  ELEGIDOS=("${REPOS[$((ELECCION-1))]}")
+else
+  echo "Eleccion no valida; no se toco nada."
+  exit 1
+fi
+
+echo
+echo "Se sincronizara(n):"
+for r in "${ELEGIDOS[@]}"; do echo "  - $(basename "$r")"; done
+echo "Los demas quedan intactos."
+echo "Se descartaran los cambios locales sin confirmar del elegido"
+echo "y quedara igual a la version actual de GitHub."
 read -r -p "Escribe SI para continuar: " RESPUESTA
 [ "$RESPUESTA" = "SI" ] || { echo "Cancelado, no se toco nada."; exit 0; }
 
-for r in "${REPOS[@]}"; do
+for r in "${ELEGIDOS[@]}"; do
   echo
   echo "=== $(basename "$r") ==="
   cd "$r" || continue
   RAMA="$(git symbolic-ref --short HEAD 2>/dev/null || echo main)"
   if git fetch origin && git reset --hard "origin/$RAMA" && git clean -fd; then
     echo "Sincronizado con origin/$RAMA"
+    # Antes de finalizar: permiso de ejecucion a los .sh del repo,
+    # para poder correrlos como ./script.sh sin chmod manual.
+    find . -path ./.git -prune -o -type f -name '*.sh' -print0 \
+      | xargs -0 -r chmod +x
+    echo "Permiso de ejecucion dado a los .sh de $(basename "$r")"
   else
     echo "FALLO en $(basename "$r"); revisalo a mano."
   fi
