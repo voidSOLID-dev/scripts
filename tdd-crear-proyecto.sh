@@ -143,7 +143,7 @@ add_executable(NOMBRE_PROYECTO src/main.cpp)
 target_link_libraries(NOMBRE_PROYECTO PRIVATE nucleo)
 
 enable_testing()
-add_executable(pruebas tests/test_saludo.cpp)
+add_executable(pruebas tests/test_saludo.cpp tests/main_pruebas.cpp)
 BLOQUE_MARCO_CMAKE
 include(CTest)
 add_test(NAME pruebas COMMAND pruebas)
@@ -193,8 +193,27 @@ int main() { std::cout << saludo() << '\n'; }
 EOF
 
 if [ "$MARCO" = "23" ]; then
+cat > tests/main_pruebas.cpp <<'EOF'
+// Catch23 todavia no trae main listo: este es el de su propio repo.
+#include "catch23/main.h"
+#include "catch23/console_reporter.h"
+#include "catch23/runner.h"
+#include "catch23/config.h"
+#include "catch23/command_line.h"
+
+int main(int argc, char** argv) {
+    using namespace CatchKit;
+    auto maybe_config = parse_config(argc, argv);
+    if (!maybe_config) return maybe_config.error();
+    auto const& config = *maybe_config;
+    auto reporter = ConsoleReporter(config.show_successful_tests ? ReportOn::AllResults : ReportOn::FailingTests);
+    TestRunner runner(reporter, config);
+    runner.run_tests(get_test_registry());
+    return 0;
+}
+EOF
 cat > tests/test_saludo.cpp <<'EOF'
-#include "catch23.h"
+#include "catch23/meta_test.h"
 #include "saludo.h"
 
 TEST("El saludo inicial es hola mundo") {
@@ -202,6 +221,9 @@ TEST("El saludo inicial es hola mundo") {
 }
 EOF
 else
+cat > tests/main_pruebas.cpp <<'EOF'
+// Catch2 trae su propio main (Catch2WithMain); este archivo va vacio.
+EOF
 cat > tests/test_saludo.cpp <<'EOF'
 #include <catch2/catch_test_macros.hpp>
 #include "saludo.h"
