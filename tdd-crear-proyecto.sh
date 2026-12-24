@@ -192,12 +192,18 @@ EOF
 
 if [ "$MARCO" = "23" ]; then
 cat > tests/test_saludo.cpp <<'EOF'
-#include "catch23.h"
+#include "catch23/test.h"
+#include "catch23/main.h"
+#include "catch23/console_reporter.h"
+#include "catch23/runner.h"
+
 #include "saludo.h"
 
 TEST("El saludo inicial es hola mundo") {
     REQUIRE(saludo() == "Hola, mundo");
 }
+
+CATCH23_MIN_MAIN()
 EOF
 else
 cat > tests/test_saludo.cpp <<'EOF'
