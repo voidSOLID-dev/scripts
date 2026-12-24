@@ -21,8 +21,10 @@
 #      AddressSanitizer y UndefinedBehaviorSanitizer en Debug.
 #   4. Compila y corre la prueba antes de terminar: si el script
 #      termina bien, el proyecto compila y la prueba pasa.
-#   5. Crea el repositorio Git local con el primer commit y guia,
-#      paso a paso, para subirlo a GitHub (con gh o a mano).
+#   5. Crea el repositorio Git local con el primer commit, crea el
+#      repositorio en GitHub con gh (pregunta publico o privado;
+#      autentica si hace falta) y hace el primer push. Al terminar
+#      el script, el repo ya existe en GitHub y el push ya esta hecho.
 #
 # Uso:
 #   chmod +x tdd-crear-proyecto.sh
@@ -311,22 +313,28 @@ git add -A
 git commit -m "Hola mundo con su prueba (C++23, Catch2)" >/dev/null
 echo "Repositorio local creado en $DIR"
 
-# --- 7. Guia para subirlo a GitHub ---
+# --- 7. Repositorio en GitHub y primer push ---
+# El script lo gestiona: al terminar, el repo existe en GitHub y el
+# primer push esta hecho. Si gh no tiene sesion, autentica aqui.
+if ! gh auth status >/dev/null 2>&1; then
+  echo "GitHub CLI no tiene sesion en esta maquina; autenticando..."
+  gh auth login
+fi
+read -r -p "Repositorio en GitHub: [Enter=publico, p=privado]: " VIS
+if [ "$VIS" = "p" ]; then BANDERA="--private"; else BANDERA="--public"; fi
+if gh repo view "$NOMBRE" >/dev/null 2>&1; then
+  echo "El repositorio $NOMBRE ya existe en GitHub; conecto y subo."
+  git remote add origin "$(gh repo view "$NOMBRE" --json url -q .url).git" 2>/dev/null || true
+  git push -u origin main
+else
+  gh repo create "$NOMBRE" "$BANDERA" --source=. --push
+fi
+echo "Repositorio en GitHub listo y primer push hecho:"
+gh repo view "$NOMBRE" --json url -q .url
+
 cat <<EOF
 
-=== Subirlo a GitHub ===
-Opcion A, con GitHub CLI (recomendada):
-  gh auth login
-  cd $DIR
-  gh repo create $NOMBRE --public --source=. --push
-
-Opcion B, manual:
-  1. Crea el repositorio vacio "$NOMBRE" en github.com (sin README).
-  2. cd $DIR
-  3. git remote add origin https://github.com/TU_USUARIO/$NOMBRE.git
-  4. git push -u origin main
-
-Listo: el proyecto compila y la prueba pasa.
+Listo: el proyecto compila, la prueba pasa y ya esta en GitHub.
 Ciclo TDD diario (ya configurado, compilar y probar):
   cmake --build build
   ctest --test-dir build --output-on-failure
