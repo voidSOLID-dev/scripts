@@ -170,6 +170,48 @@ cmake --build build && ctest --test-dir build --output-on-failure
 3. Refactoriza con las pruebas en verde como red de seguridad.
 EOF
 
+
+# Kate: .kateproject y objetivos de compilacion quedan EN el repo,
+# porque Roberto trabaja en varias maquinas y quiere la misma
+# configuracion en todas. Los objetivos invocan CMake por debajo:
+# el proyecto sigue compilando por consola aunque Kate no exista.
+cat > .kateproject <<EOF
+{
+    "name": "$NOMBRE",
+    "files": [ { "git": 1 } ]
+}
+EOF
+
+cat > .kateproject.build <<EOF
+{
+    "target_sets": [
+        {
+            "cmake_config": "",
+            "directory": ".",
+            "loaded_via_cmake": false,
+            "name": "$NOMBRE",
+            "targets": [
+                {
+                    "build_cmd": "cmake -S . -B build -G Ninja && cmake --build build",
+                    "name": "Compilar",
+                    "run_cmd": "./build/$NOMBRE"
+                },
+                {
+                    "build_cmd": "cmake --build build && ctest --test-dir build --output-on-failure",
+                    "name": "Pruebas",
+                    "run_cmd": "ctest --test-dir build --output-on-failure"
+                },
+                {
+                    "build_cmd": "cmake --build build",
+                    "name": "Ejecutar",
+                    "run_cmd": "./build/$NOMBRE"
+                }
+            ]
+        }
+    ]
+}
+EOF
+
 # --- 4. Compilar y probar: debe pasar antes de terminar ---
 echo "Compilando y corriendo la prueba..."
 cmake -S . -B build -G Ninja
