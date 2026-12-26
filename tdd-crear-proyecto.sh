@@ -42,13 +42,20 @@
 set -euo pipefail
 
 echo "=== Entorno TDD C++23 para Arch Linux ==="
-read -r -p "Entorno: [Enter=Kate, q=Qt Creator con QML]: " ENTORNO
-if [ "$ENTORNO" = "q" ]; then ENTORNO="qtcreator"; else ENTORNO="kate"; fi
+read -r -p "Entorno: [Enter=Kate, q=Qt Creator con QML, k=Kirigami]: " ENTORNO
+case "$ENTORNO" in
+  q) ENTORNO="qtcreator" ;;
+  k) ENTORNO="kirigami" ;;
+  *) ENTORNO="kate" ;;
+esac
 
 # --- 1. Paquetes (pacman --needed: no reinstala lo que ya esta) ---
 PAQUETES=(base-devel gcc clang cmake ninja gdb lldb catch2 gcovr git github-cli kate)
-if [ "$ENTORNO" = "qtcreator" ]; then
+if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
   PAQUETES+=(qtcreator qt6-base qt6-declarative)
+fi
+if [ "$ENTORNO" = "kirigami" ]; then
+  PAQUETES+=(kirigami)
 fi
 echo "Instalando/verificando paquetes: ${PAQUETES[*]}"
 sudo pacman -Syu --needed --noconfirm "${PAQUETES[@]}"
@@ -206,7 +213,7 @@ include(CTest)
 add_test(NAME pruebas COMMAND pruebas)
 EOF
 sed -i "s/NOMBRE_PROYECTO/$NOMBRE/g" CMakeLists.txt
-if [ "$ENTORNO" = "qtcreator" ]; then
+if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
   python3 - <<'PYEOF'
 from pathlib import Path
 import os
@@ -265,7 +272,7 @@ cat > src/saludo.cpp <<'EOF'
 std::string saludo() { return "Hola, mundo"; }
 EOF
 
-if [ "$ENTORNO" = "qtcreator" ]; then
+if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
 mkdir -p qml
 cat > src/main.cpp <<'EOF'
 #include "saludo.h"
@@ -283,6 +290,28 @@ int main(int argc, char* argv[]) {
 }
 EOF
 sed -i "s/NOMBRE_MODULO/${NOMBRE}Modulo/g" src/main.cpp
+if [ "$ENTORNO" = "kirigami" ]; then
+cat > qml/Main.qml <<'EOF'
+import QtQuick
+import QtQuick.Controls
+import org.kde.kirigami as Kirigami
+
+Kirigami.ApplicationWindow {
+    visible: true
+    width: 480
+    height: 320
+    title: "Hola mundo"
+    pageStack.initialPage: Kirigami.Page {
+        title: "Inicio"
+        Label {
+            anchors.centerIn: parent
+            text: saludo
+            font.pixelSize: 32
+        }
+    }
+}
+EOF
+else
 cat > qml/Main.qml <<'EOF'
 import QtQuick
 import QtQuick.Controls
@@ -299,6 +328,7 @@ ApplicationWindow {
     }
 }
 EOF
+fi
 else
 cat > src/main.cpp <<'EOF'
 #include "saludo.h"
@@ -475,7 +505,7 @@ echo "Compilando y corriendo la prueba..."
 cmake -S . -B build -G Ninja
 cmake --build build
 ctest --test-dir build --output-on-failure
-if [ "$ENTORNO" = "qtcreator" ]; then
+if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
   QT_QPA_PLATFORM=offscreen timeout 3 ./build/"$NOMBRE" || [ $? -eq 124 ]
   echo "Aplicacion QML lista: abrela en Qt Creator con CMakeLists.txt"
 else
