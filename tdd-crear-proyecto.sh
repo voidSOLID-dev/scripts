@@ -16,6 +16,11 @@
 #      En una maquina nueva, si Git aun no tiene identidad
 #      (user.name y user.email), la pide y la guarda global antes
 #      de crear nada: sin ella el primer commit fallaria al final.
+#      Lo mismo con la sesion de GitHub (gh), con que el nombre no
+#      exista ya en GitHub y con la descarga de la licencia GPL-2.0:
+#      todo eso se comprueba ANTES de crear el proyecto, para que un
+#      fallo no deje un proyecto a medias cuyo nombre ya no se pueda
+#      reutilizar al volver a correr el script.
 #   3. El proyecto empieza siempre con "hola mundo" y su prueba:
 #      saludo() en src/, prueba Catch23 (o Catch2 estable) en tests/,
 #      C++23, sanitizers
@@ -37,9 +42,14 @@
 set -euo pipefail
 
 echo "=== Entorno TDD C++23 para Arch Linux ==="
+read -r -p "Entorno: [Enter=Kate, q=Qt Creator con QML]: " ENTORNO
+if [ "$ENTORNO" = "q" ]; then ENTORNO="qtcreator"; else ENTORNO="kate"; fi
 
 # --- 1. Paquetes (pacman --needed: no reinstala lo que ya esta) ---
 PAQUETES=(base-devel gcc clang cmake ninja gdb lldb catch2 gcovr git github-cli kate)
+if [ "$ENTORNO" = "qtcreator" ]; then
+  PAQUETES+=(qtcreator qt6-base qt6-declarative)
+fi
 echo "Instalando/verificando paquetes: ${PAQUETES[*]}"
 sudo pacman -Syu --needed --noconfirm "${PAQUETES[@]}"
 
@@ -64,6 +74,16 @@ if [ -z "$(git config user.name || true)" ] || \
   git config --global user.email "$GIT_CORREO"
 fi
 
+# --- 2b. Sesion de GitHub (en una maquina nueva puede no existir) ---
+# Tambien antes de crear nada: autenticar al final, con el proyecto
+# ya creado y compilado, dejaria todo a medias si algo sale mal.
+if ! gh auth status >/dev/null 2>&1; then
+  echo "GitHub CLI no tiene sesion en esta maquina; autenticando..."
+  gh auth login
+fi
+USUARIO_GH="$(gh api user -q .login)"
+echo "Sesion de GitHub: $USUARIO_GH"
+
 # --- 3. Nombre del proyecto ---
 # No se transforma en silencio: si el nombre no es valido tal cual
 # (espacios, acentos), se sugiere una version valida y tu decides:
@@ -81,12 +101,20 @@ read -r -p "Nombre del proyecto nuevo: " NOMBRE
 while true; do
   if [[ "$NOMBRE" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
     DIR="$HOME/Code/$NOMBRE"
-    if [ ! -e "$DIR" ]; then
-      break
+    if [ -e "$DIR" ]; then
+      echo "Ya existe $DIR; no lo sobrescribo."
+      read -r -p "Escribe otro nombre: " NOMBRE
+      continue
     fi
-    echo "Ya existe $DIR; no lo sobrescribo."
-    read -r -p "Escribe otro nombre: " NOMBRE
-    continue
+    # El nombre tambien debe estar libre en GitHub: este script crea
+    # el repositorio, y descubrir al final que ya existia dejaria el
+    # proyecto creado sin poder subirlo con ese nombre.
+    if gh repo view "$USUARIO_GH/$NOMBRE" --json name >/dev/null 2>&1; then
+      echo "Ya existe el repositorio $USUARIO_GH/$NOMBRE en GitHub."
+      read -r -p "Escribe otro nombre: " NOMBRE
+      continue
+    fi
+    break
   fi
   SUGERIDO="$(sugerir_nombre "$NOMBRE")"
   echo "Ese nombre no sirve tal cual: debe empezar con letra y usar"
@@ -98,10 +126,38 @@ while true; do
     read -r -p "Escribe otro nombre: " NOMBRE
   fi
 done
+export NOMBRE
 read -r -p "Marco de pruebas: [Enter=Catch23, 2=Catch2 estable]: " MARCO
 # Catch23 es la opcion predeterminada; solo "2" elige Catch2 estable.
 [ "$MARCO" = "2" ] || MARCO="23"
 if [ "$MARCO" = "23" ]; then NOMBRE_MARCO="Catch23"; else NOMBRE_MARCO="Catch2"; fi
+
+# --- 3b. Descargas, antes de crear el proyecto ---
+# La licencia GPL-2.0 se baja ahora, a un archivo temporal: si la red
+# falla, se aborta sin haber creado nada, y el nombre sigue libre
+# para volver a intentarlo. Bajarla despues de compilar dejaba el
+# proyecto a medias ante cualquier fallo de red.
+echo "Descargando licencia GPL-2.0..."
+LICENCIA_TMP="$(mktemp)"
+trap 'rm -f "$LICENCIA_TMP"' EXIT
+if ! curl -fsSL --connect-timeout 10 --max-time 30 https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt -o "$LICENCIA_TMP" \
+  && ! curl -fsSL --connect-timeout 10 --max-time 30 https://raw.githubusercontent.com/github/choosealicense.com/gh-pages/_licenses/gpl-2.0.txt -o "$LICENCIA_TMP"; then
+  echo "No pude descargar la licencia GPL-2.0. Abortando antes de"
+  echo "crear el proyecto; revisa la red y vuelve a correr el script."
+  exit 1
+fi
+# Catch23 se baja de GitHub al configurar con CMake. Se comprueba
+# ahora que ese repositorio responde, con limite de tiempo, por la
+# misma razon: no crear el proyecto si la descarga va a fallar.
+if [ "$MARCO" = "23" ]; then
+  echo "Comprobando que el repositorio de Catch23 responde..."
+  if ! timeout 20 git ls-remote https://github.com/philsquared/Catch23.git HEAD >/dev/null 2>&1; then
+    echo "No responde el repositorio de Catch23. Abortando antes de"
+    echo "crear el proyecto; revisa la red o elige Catch2 estable."
+    exit 1
+  fi
+fi
+
 mkdir -p "$DIR/src" "$DIR/tests"
 cd "$DIR"
 
@@ -141,8 +197,7 @@ endif()
 add_library(nucleo src/saludo.cpp)
 target_include_directories(nucleo PUBLIC src)
 
-add_executable(NOMBRE_PROYECTO src/main.cpp)
-target_link_libraries(NOMBRE_PROYECTO PRIVATE nucleo)
+BLOQUE_APP_CMAKE
 
 enable_testing()
 add_executable(pruebas tests/test_saludo.cpp tests/main_pruebas.cpp)
@@ -151,6 +206,29 @@ include(CTest)
 add_test(NAME pruebas COMMAND pruebas)
 EOF
 sed -i "s/NOMBRE_PROYECTO/$NOMBRE/g" CMakeLists.txt
+if [ "$ENTORNO" = "qtcreator" ]; then
+  python3 - <<'PYEOF'
+from pathlib import Path
+import os
+p = Path("CMakeLists.txt"); s = p.read_text(); nombre = os.environ.get("NOMBRE", "app")
+bloque = """# Aplicacion QML para Qt Creator: hola mundo en qml/Main.qml.
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick)
+qt_standard_project_setup(REQUIRES 6.5)
+qt_add_executable(APP src/main.cpp)
+qt_add_qml_module(APP URI APP VERSION 1.0 QML_FILES qml/Main.qml)
+target_link_libraries(APP PRIVATE nucleo Qt6::Quick)""".replace("APP", nombre)
+p.write_text(s.replace("BLOQUE_APP_CMAKE", bloque))
+PYEOF
+else
+  python3 - <<'PYEOF'
+from pathlib import Path
+import os
+p = Path("CMakeLists.txt"); s = p.read_text(); nombre = os.environ.get("NOMBRE", "app")
+bloque = f"""add_executable({nombre} src/main.cpp)
+target_link_libraries({nombre} PRIVATE nucleo)"""
+p.write_text(s.replace("BLOQUE_APP_CMAKE", bloque))
+PYEOF
+fi
 if [ "$MARCO" = "23" ]; then
   python3 - <<'PYEOF'
 from pathlib import Path
@@ -187,12 +265,48 @@ cat > src/saludo.cpp <<'EOF'
 std::string saludo() { return "Hola, mundo"; }
 EOF
 
+if [ "$ENTORNO" = "qtcreator" ]; then
+mkdir -p qml
+cat > src/main.cpp <<'EOF'
+#include "saludo.h"
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+
+int main(int argc, char* argv[]) {
+    QGuiApplication app(argc, argv);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("saludo", QString::fromStdString(saludo()));
+    engine.loadFromModule("NOMBRE_MODULO", "Main");
+    if (engine.rootObjects().isEmpty()) return 1;
+    return app.exec();
+}
+EOF
+sed -i "s/NOMBRE_MODULO/$NOMBRE/g" src/main.cpp
+cat > qml/Main.qml <<'EOF'
+import QtQuick
+import QtQuick.Controls
+
+ApplicationWindow {
+    visible: true
+    width: 480
+    height: 320
+    title: "Hola mundo"
+    Label {
+        anchors.centerIn: parent
+        text: saludo
+        font.pixelSize: 32
+    }
+}
+EOF
+else
 cat > src/main.cpp <<'EOF'
 #include "saludo.h"
 #include <iostream>
 
 int main() { std::cout << saludo() << '\n'; }
 EOF
+fi
 
 if [ "$MARCO" = "23" ]; then
 cat > tests/main_pruebas.cpp <<'EOF'
@@ -361,13 +475,17 @@ echo "Compilando y corriendo la prueba..."
 cmake -S . -B build -G Ninja
 cmake --build build
 ctest --test-dir build --output-on-failure
-./build/"$NOMBRE"
+if [ "$ENTORNO" = "qtcreator" ]; then
+  QT_QPA_PLATFORM=offscreen timeout 3 ./build/"$NOMBRE" || [ $? -eq 124 ]
+  echo "Aplicacion QML lista: abrela en Qt Creator con CMakeLists.txt"
+else
+  ./build/"$NOMBRE"
+fi
 
-# Licencia GPL-2.0 unicamente: el texto oficial va en LICENSE y
-# entra en el primer commit, para que el repo nazca licenciado.
-echo "Descargando licencia GPL-2.0..."
-curl -fsSL --connect-timeout 10 --max-time 30 https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt -o LICENSE \
-  || curl -fsSL --connect-timeout 10 --max-time 30 https://raw.githubusercontent.com/github/choosealicense.com/gh-pages/_licenses/gpl-2.0.txt -o LICENSE
+# Licencia GPL-2.0 unicamente: el texto oficial, descargado antes
+# de crear el proyecto, va en LICENSE y entra en el primer commit,
+# para que el repo nazca licenciado.
+cp "$LICENCIA_TMP" LICENSE
 
 # --- Log de comandos equivalentes ---
 # Se deja un log con los comandos que habriamos ejecutado a mano en
@@ -381,24 +499,28 @@ Log de comandos equivalentes a tdd-crear-proyecto.sh ($NOMBRE)
 
 1. sudo pacman -Syu --needed base-devel gcc clang cmake ninja gdb lldb catch2 gcovr git github-cli kate
    Instala o verifica el entorno TDD en Arch, sin reinstalar lo que ya esta.
-2. mkdir -p ~/Code/$NOMBRE/src ~/Code/$NOMBRE/tests
+2. gh auth status   (y gh auth login si no hay sesion)
+   Comprueba la sesion de GitHub antes de crear nada; tambien se
+   comprueba que el nombre este libre en GitHub y se descarga la
+   licencia GPL-2.0, para no dejar un proyecto a medias si algo falla.
+3. mkdir -p ~/Code/$NOMBRE/src ~/Code/$NOMBRE/tests
    Crea el proyecto en Code, con fuentes y pruebas separadas.
-3. Crear CMakeLists.txt, src/saludo.h, src/saludo.cpp, src/main.cpp,
+4. Crear CMakeLists.txt, src/saludo.h, src/saludo.cpp, src/main.cpp,
    tests/test_saludo.cpp, .gitignore, README.md, .kateproject,
    .kateproject.build, LICENSE y log-comandos.txt
    El hola mundo, su prueba $NOMBRE_MARCO, la documentacion, Kate,
    la licencia GPL-2.0 y este log.
-4. cmake -S . -B build -G Ninja
+5. cmake -S . -B build -G Ninja
    Configura el proyecto: fuentes aqui, compilacion en build/, Ninja.
-5. cmake --build build
+6. cmake --build build
    Compila solo lo que cambio.
-6. ctest --test-dir build --output-on-failure
+7. ctest --test-dir build --output-on-failure
    Corre las pruebas y muestra el detalle solo si alguna falla.
-7. ./build/$NOMBRE
+8. ./build/$NOMBRE
    Ejecuta el programa.
-8. git init -b main && git add -A && git commit -m "Hola mundo con su prueba (C++23, $NOMBRE_MARCO)"
+9. git init -b main && git add -A && git commit -m "Hola mundo con su prueba (C++23, $NOMBRE_MARCO)"
    Crea el repositorio local con el primer commit.
-9. gh repo create $NOMBRE --public --source=. --push
+10. gh repo create $NOMBRE --public --source=. --push
    Crea el repositorio en GitHub y hace el primer push
    (--private si elegiste privado).
 EOF
@@ -411,22 +533,13 @@ echo "Repositorio local creado en $DIR"
 
 # --- 7. Repositorio en GitHub y primer push ---
 # El script lo gestiona: al terminar, el repo existe en GitHub y el
-# primer push esta hecho. Si gh no tiene sesion, autentica aqui.
-if ! gh auth status >/dev/null 2>&1; then
-  echo "GitHub CLI no tiene sesion en esta maquina; autenticando..."
-  gh auth login
-fi
+# primer push esta hecho. La sesion y que el nombre estuviera libre
+# ya se comprobaron al principio, antes de crear el proyecto.
 read -r -p "Repositorio en GitHub: [Enter=publico, p=privado]: " VIS
 if [ "$VIS" = "p" ]; then BANDERA="--private"; else BANDERA="--public"; fi
-if gh repo view "$NOMBRE" >/dev/null 2>&1; then
-  echo "El repositorio $NOMBRE ya existe en GitHub; conecto y subo."
-  git remote add origin "$(gh repo view "$NOMBRE" --json url -q .url).git" 2>/dev/null || true
-  git push -u origin main
-else
-  gh repo create "$NOMBRE" "$BANDERA" --source=. --push
-fi
+gh repo create "$NOMBRE" "$BANDERA" --source=. --push
 echo "Repositorio en GitHub listo y primer push hecho:"
-gh repo view "$NOMBRE" --json url -q .url
+gh repo view "$USUARIO_GH/$NOMBRE" --json url -q .url
 
 cat <<EOF
 
