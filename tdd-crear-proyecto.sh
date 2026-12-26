@@ -215,7 +215,7 @@ bloque = """# Aplicacion QML para Qt Creator: hola mundo en qml/Main.qml.
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick)
 qt_standard_project_setup(REQUIRES 6.5)
 qt_add_executable(APP src/main.cpp)
-qt_add_qml_module(APP URI APP VERSION 1.0 QML_FILES qml/Main.qml)
+qt_add_qml_module(APP URI APPModulo VERSION 1.0 QML_FILES qml/Main.qml)
 target_link_libraries(APP PRIVATE nucleo Qt6::Quick)""".replace("APP", nombre)
 p.write_text(s.replace("BLOQUE_APP_CMAKE", bloque))
 PYEOF
@@ -282,7 +282,7 @@ int main(int argc, char* argv[]) {
     return app.exec();
 }
 EOF
-sed -i "s/NOMBRE_MODULO/$NOMBRE/g" src/main.cpp
+sed -i "s/NOMBRE_MODULO/${NOMBRE}Modulo/g" src/main.cpp
 cat > qml/Main.qml <<'EOF'
 import QtQuick
 import QtQuick.Controls
