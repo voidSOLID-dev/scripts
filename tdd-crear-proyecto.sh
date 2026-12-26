@@ -202,7 +202,7 @@ if(COBERTURA)
   add_link_options(--coverage)
 endif()
 
-add_library(nucleo src/saludo/saludo.cpp)
+add_library(nucleo src/saludo/saludo.cpp src/saludo/saludo.h)
 target_include_directories(nucleo PUBLIC src)
 
 BLOQUE_APP_CMAKE
@@ -210,6 +210,11 @@ BLOQUE_APP_CMAKE
 enable_testing()
 add_executable(pruebas src/saludo/saludo_test.cpp src/main_pruebas.cpp)
 BLOQUE_MARCO_CMAKE
+# El arbol de Qt Creator refleja las carpetas reales del proyecto,
+# no grupos tecnicos: la estructura grita la funcion del modulo.
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES
+  src/saludo/saludo.h src/saludo/saludo.cpp src/saludo/saludo_test.cpp
+  src/main.cpp src/main_pruebas.cpp)
 include(CTest)
 add_test(NAME pruebas COMMAND pruebas)
 EOF
