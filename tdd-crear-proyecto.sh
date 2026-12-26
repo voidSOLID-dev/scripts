@@ -22,7 +22,8 @@
 #      fallo no deje un proyecto a medias cuyo nombre ya no se pueda
 #      reutilizar al volver a correr el script.
 #   3. El proyecto empieza siempre con "hola mundo" y su prueba:
-#      saludo() en src/, prueba Catch23 (o Catch2 estable) en tests/,
+#      saludo() y su prueba juntos en src/saludo/: el modulo es
+#      autocontenible y la carpeta grita su funcion, no la tecnica.
 #      C++23, sanitizers
 #      AddressSanitizer y UndefinedBehaviorSanitizer en Debug.
 #   4. Compila y corre la prueba antes de terminar: si el script
@@ -165,7 +166,7 @@ if [ "$MARCO" = "23" ]; then
   fi
 fi
 
-mkdir -p "$DIR/src" "$DIR/tests"
+mkdir -p "$DIR/src/saludo"
 cd "$DIR"
 
 # --- 4. Archivos del proyecto ---
@@ -201,13 +202,13 @@ if(COBERTURA)
   add_link_options(--coverage)
 endif()
 
-add_library(nucleo src/saludo.cpp)
+add_library(nucleo src/saludo/saludo.cpp)
 target_include_directories(nucleo PUBLIC src)
 
 BLOQUE_APP_CMAKE
 
 enable_testing()
-add_executable(pruebas tests/test_saludo.cpp tests/main_pruebas.cpp)
+add_executable(pruebas src/saludo/saludo_test.cpp src/main_pruebas.cpp)
 BLOQUE_MARCO_CMAKE
 include(CTest)
 add_test(NAME pruebas COMMAND pruebas)
@@ -258,7 +259,7 @@ p.write_text(s.replace("BLOQUE_MARCO_CMAKE", bloque))
 PYEOF
 fi
 
-cat > src/saludo.h <<'EOF'
+cat > src/saludo/saludo.h <<'EOF'
 #pragma once
 #include <string>
 
@@ -266,8 +267,8 @@ cat > src/saludo.h <<'EOF'
 std::string saludo();
 EOF
 
-cat > src/saludo.cpp <<'EOF'
-#include "saludo.h"
+cat > src/saludo/saludo.cpp <<'EOF'
+#include "saludo/saludo.h"
 
 std::string saludo() { return "Hola, mundo"; }
 EOF
@@ -275,7 +276,7 @@ EOF
 if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
 mkdir -p qml
 cat > src/main.cpp <<'EOF'
-#include "saludo.h"
+#include "saludo/saludo.h"
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -331,7 +332,7 @@ EOF
 fi
 else
 cat > src/main.cpp <<'EOF'
-#include "saludo.h"
+#include "saludo/saludo.h"
 #include <iostream>
 
 int main() { std::cout << saludo() << '\n'; }
@@ -339,7 +340,7 @@ EOF
 fi
 
 if [ "$MARCO" = "23" ]; then
-cat > tests/main_pruebas.cpp <<'EOF'
+cat > src/main_pruebas.cpp <<'EOF'
 // Catch23 todavia no trae main listo: este es el de su propio repo.
 #include "catch23/main.h"
 #include "catch23/console_reporter.h"
@@ -358,21 +359,21 @@ int main(int argc, char** argv) {
     return 0;
 }
 EOF
-cat > tests/test_saludo.cpp <<'EOF'
+cat > src/saludo/saludo_test.cpp <<'EOF'
 #include "catch23/meta_test.h"
-#include "saludo.h"
+#include "saludo/saludo.h"
 
 TEST("El saludo inicial es hola mundo") {
     REQUIRE(saludo() == "Hola, mundo");
 }
 EOF
 else
-cat > tests/main_pruebas.cpp <<'EOF'
+cat > src/main_pruebas.cpp <<'EOF'
 // Catch2 trae su propio main (Catch2WithMain); este archivo va vacio.
 EOF
-cat > tests/test_saludo.cpp <<'EOF'
+cat > src/saludo/saludo_test.cpp <<'EOF'
 #include <catch2/catch_test_macros.hpp>
-#include "saludo.h"
+#include "saludo/saludo.h"
 
 TEST_CASE("El saludo inicial es hola mundo", "[saludo]") {
     REQUIRE(saludo() == "Hola, mundo");
@@ -398,7 +399,7 @@ Proyecto C++23 con TDD ($NOMBRE_MARCO), CMake + Ninja y sanitizers en Debug.
   compila en cualquier maquina y con cualquier editor.
 - **Ninja**: el ejecutor que CMake genera; compila rapido y solo
   recompila lo que cambio. En TDD el ciclo debe ser corto.
-- **$NOMBRE_MARCO**: la libreria de pruebas. Cada prueba vive en tests/ y
+- **$NOMBRE_MARCO**: la libreria de pruebas. Cada prueba vive junto al modulo que prueba, en su misma carpeta, y
   declara el comportamiento esperado antes de escribir el codigo.
 - **Sanitizers** (AddressSanitizer y UndefinedBehaviorSanitizer):
   vigilan la memoria y el comportamiento indefinido mientras corren
@@ -537,8 +538,8 @@ Log de comandos equivalentes a tdd-crear-proyecto.sh ($NOMBRE)
    licencia GPL-2.0, para no dejar un proyecto a medias si algo falla.
 3. mkdir -p ~/Code/$NOMBRE/src ~/Code/$NOMBRE/tests
    Crea el proyecto en Code, con fuentes y pruebas separadas.
-4. Crear CMakeLists.txt, src/saludo.h, src/saludo.cpp, src/main.cpp,
-   tests/test_saludo.cpp, .gitignore, README.md, .kateproject,
+4. Crear CMakeLists.txt, src/saludo/saludo.h, src/saludo/saludo.cpp,
+   src/saludo/saludo_test.cpp, src/main.cpp, .gitignore, README.md, .kateproject,
    .kateproject.build, LICENSE y log-comandos.txt
    El hola mundo, su prueba $NOMBRE_MARCO, la documentacion, Kate,
    la licencia GPL-2.0 y este log.
