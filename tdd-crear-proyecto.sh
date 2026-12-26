@@ -89,9 +89,9 @@ while true; do
   fi
 done
 export NOMBRE
-read -r -p "Marco de pruebas: [Enter=Catch23, 2=Catch2 estable]: " MARCO
-# Catch23 es la opcion predeterminada; solo "2" elige Catch2 estable.
-[ "$MARCO" = "2" ] || MARCO="23"
+read -r -p "Marco de pruebas: [Enter=Catch2 estable, 23=Catch23]: " MARCO
+# Catch2 es la opcion predeterminada; solo "23" elige Catch23.
+[ "$MARCO" = "23" ] || MARCO="2"
 if [ "$MARCO" = "23" ]; then NOMBRE_MARCO="Catch23"; else NOMBRE_MARCO="Catch2"; fi
 # Todas las preguntas van al principio; despues el script corre solo
 # y solo vuelve a preguntar si el proceso lo necesita (un nombre
