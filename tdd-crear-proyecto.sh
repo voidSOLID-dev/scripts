@@ -50,6 +50,56 @@ case "$ENTORNO" in
   *) ENTORNO="kate" ;;
 esac
 
+# Todas las preguntas van al principio, antes de instalar o crear
+# nada; despues el script corre solo y solo vuelve a preguntar si
+# el proceso lo necesita (un nombre ocupado en GitHub, una
+# autenticacion en maquina nueva).
+# --- 3. Nombre del proyecto ---
+# No se transforma en silencio: si el nombre no es valido tal cual
+# (espacios, acentos), se sugiere una version valida y tu decides:
+# Enter acepta la sugerencia, o escribes un nombre nuevo. Nunca se
+# suspende la operacion por el nombre; se pregunta hasta tener uno
+# valido y libre.
+sugerir_nombre() {
+  # Quita acentos, une las palabras con mayuscula inicial y deja solo
+  # letras, digitos, guion y guion bajo. "Gestion de Clientes" con
+  # acento en la o se sugiere como gestionDeClientes.
+  printf '%s' "$1" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null     | awk '{ for (i=1;i<=NF;i++) { $i=toupper(substr($i,1,1)) substr($i,2) } print }' OFS=     | tr -cd '[:alnum:]_-' \
+    | awk '{ print tolower(substr($0,1,1)) substr($0,2) }'
+}
+read -r -p "Nombre del proyecto nuevo: " NOMBRE
+while true; do
+  if [[ "$NOMBRE" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
+    DIR="$HOME/Code/$NOMBRE"
+    if [ -e "$DIR" ]; then
+      echo "Ya existe $DIR; no lo sobrescribo."
+      read -r -p "Escribe otro nombre: " NOMBRE
+      continue
+    fi
+    break
+  fi
+  SUGERIDO="$(sugerir_nombre "$NOMBRE")"
+  echo "Ese nombre no sirve tal cual: debe empezar con letra y usar"
+  echo "solo letras sin acento, digitos, guion y guion bajo, sin espacios."
+  if [[ "$SUGERIDO" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
+    read -r -p "Sugerencia: $SUGERIDO  [Enter para aceptarla, o escribe otro nombre]: " RESPUESTA
+    NOMBRE="${RESPUESTA:-$SUGERIDO}"
+  else
+    read -r -p "Escribe otro nombre: " NOMBRE
+  fi
+done
+export NOMBRE
+read -r -p "Marco de pruebas: [Enter=Catch23, 2=Catch2 estable]: " MARCO
+# Catch23 es la opcion predeterminada; solo "2" elige Catch2 estable.
+[ "$MARCO" = "2" ] || MARCO="23"
+if [ "$MARCO" = "23" ]; then NOMBRE_MARCO="Catch23"; else NOMBRE_MARCO="Catch2"; fi
+# Todas las preguntas van al principio; despues el script corre solo
+# y solo vuelve a preguntar si el proceso lo necesita (un nombre
+# ocupado, una autenticacion).
+read -r -p "Repositorio en GitHub: [Enter=publico, p=privado]: " VIS
+if [ "$VIS" = "p" ]; then BANDERA="--private"; else BANDERA="--public"; fi
+
+
 # --- 1. Paquetes (pacman --needed: no reinstala lo que ya esta) ---
 PAQUETES=(base-devel gcc clang cmake ninja gdb lldb catch2 gcovr git github-cli kate)
 if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
@@ -91,59 +141,12 @@ if ! gh auth status >/dev/null 2>&1; then
 fi
 USUARIO_GH="$(gh api user -q .login)"
 echo "Sesion de GitHub: $USUARIO_GH"
-
-# --- 3. Nombre del proyecto ---
-# No se transforma en silencio: si el nombre no es valido tal cual
-# (espacios, acentos), se sugiere una version valida y tu decides:
-# Enter acepta la sugerencia, o escribes un nombre nuevo. Nunca se
-# suspende la operacion por el nombre; se pregunta hasta tener uno
-# valido y libre.
-sugerir_nombre() {
-  # Quita acentos, une las palabras con mayuscula inicial y deja solo
-  # letras, digitos, guion y guion bajo. "Gestion de Clientes" con
-  # acento en la o se sugiere como gestionDeClientes.
-  printf '%s' "$1" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null     | awk '{ for (i=1;i<=NF;i++) { $i=toupper(substr($i,1,1)) substr($i,2) } print }' OFS=     | tr -cd '[:alnum:]_-' \
-    | awk '{ print tolower(substr($0,1,1)) substr($0,2) }'
-}
-read -r -p "Nombre del proyecto nuevo: " NOMBRE
-while true; do
-  if [[ "$NOMBRE" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
-    DIR="$HOME/Code/$NOMBRE"
-    if [ -e "$DIR" ]; then
-      echo "Ya existe $DIR; no lo sobrescribo."
-      read -r -p "Escribe otro nombre: " NOMBRE
-      continue
-    fi
-    # El nombre tambien debe estar libre en GitHub: este script crea
-    # el repositorio, y descubrir al final que ya existia dejaria el
-    # proyecto creado sin poder subirlo con ese nombre.
-    if gh repo view "$USUARIO_GH/$NOMBRE" --json name >/dev/null 2>&1; then
-      echo "Ya existe el repositorio $USUARIO_GH/$NOMBRE en GitHub."
-      read -r -p "Escribe otro nombre: " NOMBRE
-      continue
-    fi
-    break
-  fi
-  SUGERIDO="$(sugerir_nombre "$NOMBRE")"
-  echo "Ese nombre no sirve tal cual: debe empezar con letra y usar"
-  echo "solo letras sin acento, digitos, guion y guion bajo, sin espacios."
-  if [[ "$SUGERIDO" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
-    read -r -p "Sugerencia: $SUGERIDO  [Enter para aceptarla, o escribe otro nombre]: " RESPUESTA
-    NOMBRE="${RESPUESTA:-$SUGERIDO}"
-  else
-    read -r -p "Escribe otro nombre: " NOMBRE
-  fi
+while gh repo view "$USUARIO_GH/$NOMBRE" --json name >/dev/null 2>&1; do
+  echo "Ya existe el repositorio $USUARIO_GH/$NOMBRE en GitHub."
+  read -r -p "Escribe otro nombre: " NOMBRE
+  DIR="$HOME/Code/$NOMBRE"
+  export NOMBRE
 done
-export NOMBRE
-read -r -p "Marco de pruebas: [Enter=Catch23, 2=Catch2 estable]: " MARCO
-# Catch23 es la opcion predeterminada; solo "2" elige Catch2 estable.
-[ "$MARCO" = "2" ] || MARCO="23"
-if [ "$MARCO" = "23" ]; then NOMBRE_MARCO="Catch23"; else NOMBRE_MARCO="Catch2"; fi
-# Todas las preguntas van al principio; despues el script corre solo
-# y solo vuelve a preguntar si el proceso lo necesita (un nombre
-# ocupado, una autenticacion).
-read -r -p "Repositorio en GitHub: [Enter=publico, p=privado]: " VIS
-if [ "$VIS" = "p" ]; then BANDERA="--private"; else BANDERA="--public"; fi
 
 # --- 3b. Descargas, antes de crear el proyecto ---
 # La licencia GPL-2.0 se baja ahora, a un archivo temporal: si la red
