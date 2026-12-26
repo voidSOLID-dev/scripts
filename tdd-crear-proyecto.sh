@@ -17,7 +17,8 @@
 #      (user.name y user.email), la pide y la guarda global antes
 #      de crear nada: sin ella el primer commit fallaria al final.
 #   3. El proyecto empieza siempre con "hola mundo" y su prueba:
-#      saludo() en src/, prueba Catch2 en tests/, C++23, sanitizers
+#      saludo() en src/, prueba Catch23 (o Catch2 estable) en tests/,
+#      C++23, sanitizers
 #      AddressSanitizer y UndefinedBehaviorSanitizer en Debug.
 #   4. Compila y corre la prueba antes de terminar: si el script
 #      termina bien, el proyecto compila y la prueba pasa.
@@ -100,6 +101,7 @@ done
 read -r -p "Marco de pruebas: [Enter=Catch23, 2=Catch2 estable]: " MARCO
 # Catch23 es la opcion predeterminada; solo "2" elige Catch2 estable.
 [ "$MARCO" = "2" ] || MARCO="23"
+if [ "$MARCO" = "23" ]; then NOMBRE_MARCO="Catch23"; else NOMBRE_MARCO="Catch2"; fi
 mkdir -p "$DIR/src" "$DIR/tests"
 cd "$DIR"
 
@@ -242,7 +244,7 @@ EOF
 cat > README.md <<EOF
 # $NOMBRE
 
-Proyecto C++23 con TDD (Catch2), CMake + Ninja y sanitizers en Debug.
+Proyecto C++23 con TDD ($NOMBRE_MARCO), CMake + Ninja y sanitizers en Debug.
 
 ## Que es cada cosa
 - **C++23**: la version del lenguaje. Se declara en CMakeLists.txt y
@@ -252,7 +254,7 @@ Proyecto C++23 con TDD (Catch2), CMake + Ninja y sanitizers en Debug.
   compila en cualquier maquina y con cualquier editor.
 - **Ninja**: el ejecutor que CMake genera; compila rapido y solo
   recompila lo que cambio. En TDD el ciclo debe ser corto.
-- **Catch2**: la libreria de pruebas. Cada prueba vive en tests/ y
+- **$NOMBRE_MARCO**: la libreria de pruebas. Cada prueba vive en tests/ y
   declara el comportamiento esperado antes de escribir el codigo.
 - **Sanitizers** (AddressSanitizer y UndefinedBehaviorSanitizer):
   vigilan la memoria y el comportamiento indefinido mientras corren
@@ -367,10 +369,44 @@ echo "Descargando licencia GPL-2.0..."
 curl -fsSL --connect-timeout 10 --max-time 30 https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt -o LICENSE \
   || curl -fsSL --connect-timeout 10 --max-time 30 https://raw.githubusercontent.com/github/choosealicense.com/gh-pages/_licenses/gpl-2.0.txt -o LICENSE
 
+# --- Log de comandos equivalentes ---
+# Se deja un log con los comandos que habriamos ejecutado a mano en
+# la consola para lograr lo mismo, y que hace cada uno. Se crea
+# ANTES del primer commit: asi entra en el repositorio y en el
+# primer push, y el proyecto no nace con un archivo sin registrar
+# que deje la copia sucia frente a GitHub.
+LOG="$DIR/log-comandos.txt"
+cat > "$LOG" <<EOF
+Log de comandos equivalentes a tdd-crear-proyecto.sh ($NOMBRE)
+
+1. sudo pacman -Syu --needed base-devel gcc clang cmake ninja gdb lldb catch2 gcovr git github-cli kate
+   Instala o verifica el entorno TDD en Arch, sin reinstalar lo que ya esta.
+2. mkdir -p ~/Code/$NOMBRE/src ~/Code/$NOMBRE/tests
+   Crea el proyecto en Code, con fuentes y pruebas separadas.
+3. Crear CMakeLists.txt, src/saludo.h, src/saludo.cpp, src/main.cpp,
+   tests/test_saludo.cpp, .gitignore, README.md, .kateproject,
+   .kateproject.build, LICENSE y log-comandos.txt
+   El hola mundo, su prueba $NOMBRE_MARCO, la documentacion, Kate,
+   la licencia GPL-2.0 y este log.
+4. cmake -S . -B build -G Ninja
+   Configura el proyecto: fuentes aqui, compilacion en build/, Ninja.
+5. cmake --build build
+   Compila solo lo que cambio.
+6. ctest --test-dir build --output-on-failure
+   Corre las pruebas y muestra el detalle solo si alguna falla.
+7. ./build/$NOMBRE
+   Ejecuta el programa.
+8. git init -b main && git add -A && git commit -m "Hola mundo con su prueba (C++23, $NOMBRE_MARCO)"
+   Crea el repositorio local con el primer commit.
+9. gh repo create $NOMBRE --public --source=. --push
+   Crea el repositorio en GitHub y hace el primer push
+   (--private si elegiste privado).
+EOF
+
 # --- 6. Git local ---
 git init -b main >/dev/null
 git add -A
-git commit -m "Hola mundo con su prueba (C++23, Catch2)" >/dev/null
+git commit -m "Hola mundo con su prueba (C++23, $NOMBRE_MARCO)" >/dev/null
 echo "Repositorio local creado en $DIR"
 
 # --- 7. Repositorio en GitHub y primer push ---
@@ -401,35 +437,5 @@ Ciclo TDD diario (ya configurado, compilar y probar):
 El mismo ciclo en un solo comando:
   cmake --build build && ctest --test-dir build --output-on-failure
 El README del proyecto explica que hace cada cosa, paso a paso.
-EOF
-
-# --- Log de comandos equivalentes ---
-# Al final se deja un log con los comandos que habriamos ejecutado a
-# mano en la consola para lograr lo mismo, y que hace cada uno.
-LOG="$DIR/log-comandos.txt"
-cat > "$LOG" <<EOF
-Log de comandos equivalentes a tdd-crear-proyecto.sh ($NOMBRE)
-
-1. sudo pacman -Syu --needed base-devel gcc clang cmake ninja gdb lldb catch2 gcovr git github-cli kate
-   Instala o verifica el entorno TDD en Arch, sin reinstalar lo que ya esta.
-2. mkdir -p ~/Code/$NOMBRE/src ~/Code/$NOMBRE/tests
-   Crea el proyecto en Code, con fuentes y pruebas separadas.
-3. Crear CMakeLists.txt, src/saludo.h, src/saludo.cpp, src/main.cpp,
-   tests/test_saludo.cpp, .gitignore, README.md, .kateproject y
-   .kateproject.build
-   El hola mundo, su prueba Catch2, la documentacion y Kate.
-4. cmake -S . -B build -G Ninja
-   Configura el proyecto: fuentes aqui, compilacion en build/, Ninja.
-5. cmake --build build
-   Compila solo lo que cambio.
-6. ctest --test-dir build --output-on-failure
-   Corre las pruebas y muestra el detalle solo si alguna falla.
-7. ./build/$NOMBRE
-   Ejecuta el programa.
-8. git init -b main && git add -A && git commit -m "Hola mundo con su prueba (C++23, Catch2)"
-   Crea el repositorio local con el primer commit.
-9. gh repo create $NOMBRE --public --source=. --push
-   Crea el repositorio en GitHub y hace el primer push
-   (--private si elegiste privado).
 EOF
 echo "Log de comandos equivalentes: $LOG"
