@@ -139,6 +139,11 @@ read -r -p "Marco de pruebas: [Enter=Catch23, 2=Catch2 estable]: " MARCO
 # Catch23 es la opcion predeterminada; solo "2" elige Catch2 estable.
 [ "$MARCO" = "2" ] || MARCO="23"
 if [ "$MARCO" = "23" ]; then NOMBRE_MARCO="Catch23"; else NOMBRE_MARCO="Catch2"; fi
+# Todas las preguntas van al principio; despues el script corre solo
+# y solo vuelve a preguntar si el proceso lo necesita (un nombre
+# ocupado, una autenticacion).
+read -r -p "Repositorio en GitHub: [Enter=publico, p=privado]: " VIS
+if [ "$VIS" = "p" ]; then BANDERA="--private"; else BANDERA="--public"; fi
 
 # --- 3b. Descargas, antes de crear el proyecto ---
 # La licencia GPL-2.0 se baja ahora, a un archivo temporal: si la red
@@ -573,8 +578,6 @@ echo "Repositorio local creado en $DIR"
 # El script lo gestiona: al terminar, el repo existe en GitHub y el
 # primer push esta hecho. La sesion y que el nombre estuviera libre
 # ya se comprobaron al principio, antes de crear el proyecto.
-read -r -p "Repositorio en GitHub: [Enter=publico, p=privado]: " VIS
-if [ "$VIS" = "p" ]; then BANDERA="--private"; else BANDERA="--public"; fi
 gh repo create "$NOMBRE" "$BANDERA" --source=. --push
 echo "Repositorio en GitHub listo y primer push hecho:"
 gh repo view "$USUARIO_GH/$NOMBRE" --json url -q .url
