@@ -503,7 +503,9 @@ EOF
 # --- 5. Compilar y probar: debe pasar antes de terminar ---
 echo "Compilando y corriendo la prueba..."
 cmake -S . -B build -G Ninja
-cmake --build build
+# -j2: en la Dell, compilar en todos los nucleos satura la maquina
+# hasta congelar el puntero; con dos trabajos respira y termina.
+cmake --build build -j2
 ctest --test-dir build --output-on-failure
 if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
   QT_QPA_PLATFORM=offscreen timeout 3 ./build/"$NOMBRE" || [ $? -eq 124 ]
