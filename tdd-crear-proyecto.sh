@@ -210,21 +210,14 @@ if(COBERTURA)
   add_link_options(--coverage)
 endif()
 
-add_library(nucleo src/saludo/saludo.cpp src/saludo/saludo.h)
-target_include_directories(nucleo PUBLIC src)
+# Codigo simple tambien en CMake: la raiz solo reune modulos.
+# Cada modulo es autocontenible: su carpeta declara su libreria,
+# su prueba y sus componentes QML en su propio CMakeLists.txt.
+enable_testing()
+include(CTest)
+add_subdirectory(src/saludo)
 
 BLOQUE_APP_CMAKE
-
-enable_testing()
-add_executable(pruebas src/saludo/saludo_test.cpp src/main_pruebas.cpp)
-BLOQUE_MARCO_CMAKE
-# El arbol de Qt Creator refleja las carpetas reales del proyecto,
-# no grupos tecnicos: la estructura grita la funcion del modulo.
-source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES
-  src/saludo/saludo.h src/saludo/saludo.cpp src/saludo/saludo_test.cpp
-  src/main.cpp src/main_pruebas.cpp)
-include(CTest)
-add_test(NAME pruebas COMMAND pruebas)
 EOF
 sed -i "s/NOMBRE_PROYECTO/$NOMBRE/g" CMakeLists.txt
 if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
@@ -237,7 +230,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick)
 qt_standard_project_setup(REQUIRES 6.5)
 qt_add_executable(APP src/main.cpp)
 qt_add_qml_module(APP URI APPModulo VERSION 1.0 QML_FILES qml/Main.qml)
-target_link_libraries(APP PRIVATE nucleo Qt6::Quick)""".replace("APP", nombre)
+target_link_libraries(APP PRIVATE saludo saludoQml Qt6::Quick)""".replace("APP", nombre)
 p.write_text(s.replace("BLOQUE_APP_CMAKE", bloque))
 PYEOF
 else
@@ -246,33 +239,59 @@ from pathlib import Path
 import os
 p = Path("CMakeLists.txt"); s = p.read_text(); nombre = os.environ.get("NOMBRE", "app")
 bloque = f"""add_executable({nombre} src/main.cpp)
-target_link_libraries({nombre} PRIVATE nucleo)"""
+target_link_libraries({nombre} PRIVATE saludo)"""
 p.write_text(s.replace("BLOQUE_APP_CMAKE", bloque))
 PYEOF
 fi
+cat > src/saludo/CMakeLists.txt <<'EOF'
+# Modulo saludo: autocontenible. Declara su libreria, su prueba
+# y, si hay entorno grafico, su componente QML.
+add_library(saludo saludo.cpp saludo.h)
+target_include_directories(saludo PUBLIC ${CMAKE_SOURCE_DIR}/src)
+
+add_executable(saludo_pruebas saludo_test.cpp ../main_pruebas.cpp)
+BLOQUE_MARCO_CMAKE
+add_test(NAME saludo COMMAND saludo_pruebas)
+
+BLOQUE_QML_MODULO
+EOF
+
 if [ "$MARCO" = "23" ]; then
   python3 - <<'PYEOF'
 from pathlib import Path
-p = Path("CMakeLists.txt"); s = p.read_text()
+p = Path("src/saludo/CMakeLists.txt"); s = p.read_text()
 bloque = """# Catch23 (prelanzamiento, para C++23): se baja de GitHub al configurar.
 include(FetchContent)
 FetchContent_Declare(Catch23 GIT_REPOSITORY https://github.com/philsquared/Catch23.git GIT_TAG main)
 FetchContent_MakeAvailable(Catch23)
-target_link_libraries(pruebas PRIVATE nucleo Catch23 Catchkit)"""
+target_link_libraries(saludo_pruebas PRIVATE saludo Catch23 Catchkit)"""
 p.write_text(s.replace("BLOQUE_MARCO_CMAKE", bloque))
 PYEOF
 else
   python3 - <<'PYEOF'
 from pathlib import Path
-p = Path("CMakeLists.txt"); s = p.read_text()
+p = Path("src/saludo/CMakeLists.txt"); s = p.read_text()
 bloque = """# Catch2 3, el marco estable, del paquete de Arch.
 find_package(Catch2 3 REQUIRED)
-target_link_libraries(pruebas PRIVATE nucleo Catch2::Catch2WithMain)"""
+target_link_libraries(saludo_pruebas PRIVATE saludo Catch2::Catch2WithMain)"""
 p.write_text(s.replace("BLOQUE_MARCO_CMAKE", bloque))
 PYEOF
 fi
 
-cat > src/saludo/saludo.h <<'EOF'
+if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
+  python3 - <<'PYEOF'
+from pathlib import Path
+p = Path("src/saludo/CMakeLists.txt"); s = p.read_text()
+bloque = """# Componente QML del modulo, dentro de su carpeta.
+qt_add_qml_module(saludoQml URI Saludo VERSION 1.0 QML_FILES qml/Saludo.qml)
+target_link_libraries(saludoQml PRIVATE Qt6::Quick)"""
+p.write_text(s.replace("BLOQUE_QML_MODULO", bloque))
+PYEOF
+else
+  sed -i '/BLOQUE_QML_MODULO/d' src/saludo/CMakeLists.txt
+fi
+
+cat > src/saludo/saludo.h <<'EOF' 
 #pragma once
 #include <string>
 
@@ -287,7 +306,17 @@ std::string saludo() { return "Hola, mundo"; }
 EOF
 
 if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
-mkdir -p qml
+mkdir -p qml src/saludo/qml
+cat > src/saludo/qml/Saludo.qml <<'EOF'
+import QtQuick
+import QtQuick.Controls
+
+// Componente QML del modulo saludo: muestra el saludo del nucleo.
+Label {
+    text: saludo
+    font.pixelSize: 32
+}
+EOF
 cat > src/main.cpp <<'EOF'
 #include "saludo/saludo.h"
 #include <QGuiApplication>
@@ -308,6 +337,7 @@ if [ "$ENTORNO" = "kirigami" ]; then
 cat > qml/Main.qml <<'EOF'
 import QtQuick
 import QtQuick.Controls
+import Saludo
 import org.kde.kirigami as Kirigami
 
 Kirigami.ApplicationWindow {
@@ -317,11 +347,8 @@ Kirigami.ApplicationWindow {
     title: "Hola mundo"
     pageStack.initialPage: Kirigami.Page {
         title: "Inicio"
-        Label {
-            anchors.centerIn: parent
-            text: saludo
-            font.pixelSize: 32
-        }
+        // Shell: aqui agregas componentes QML de tus modulos.
+        Saludo { anchors.centerIn: parent }
     }
 }
 EOF
@@ -329,17 +356,15 @@ else
 cat > qml/Main.qml <<'EOF'
 import QtQuick
 import QtQuick.Controls
+import Saludo
 
 ApplicationWindow {
     visible: true
     width: 480
     height: 320
     title: "Hola mundo"
-    Label {
-        anchors.centerIn: parent
-        text: saludo
-        font.pixelSize: 32
-    }
+    // Shell: aqui agregas componentes QML de tus modulos.
+    Saludo { anchors.centerIn: parent }
 }
 EOF
 fi
