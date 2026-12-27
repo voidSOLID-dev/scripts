@@ -43,12 +43,18 @@
 set -euo pipefail
 
 echo "=== Entorno TDD C++23 para Arch Linux ==="
-read -r -p "Entorno: [Enter=Kate, q=Qt Creator con QML, k=Kirigami]: " ENTORNO
-case "$ENTORNO" in
-  q) ENTORNO="qtcreator" ;;
-  k) ENTORNO="kirigami" ;;
-  *) ENTORNO="kate" ;;
-esac
+# Ninguna respuesta se interpreta en silencio: una opcion no valida
+# se vuelve a preguntar aqui, al principio, en vez de caer en la
+# opcion predeterminada sin que te enteres.
+while true; do
+  read -r -p "Entorno: [Enter=Kate, q=Qt Creator con QML, k=Kirigami]: " ENTORNO
+  case "$ENTORNO" in
+    "") ENTORNO="kate"; break ;;
+    q|Q) ENTORNO="qtcreator"; break ;;
+    k|K) ENTORNO="kirigami"; break ;;
+    *) echo "Opcion no valida: Enter, q o k." ;;
+  esac
+done
 
 # Todas las preguntas van al principio, antes de instalar o crear
 # nada; despues el script corre solo y solo vuelve a preguntar si
@@ -67,37 +73,59 @@ sugerir_nombre() {
   printf '%s' "$1" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null     | awk '{ for (i=1;i<=NF;i++) { $i=toupper(substr($i,1,1)) substr($i,2) } print }' OFS=     | tr -cd '[:alnum:]_-' \
     | awk '{ print tolower(substr($0,1,1)) substr($0,2) }'
 }
-read -r -p "Nombre del proyecto nuevo: " NOMBRE
-while true; do
-  if [[ "$NOMBRE" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
-    DIR="$HOME/Code/$NOMBRE"
-    if [ -e "$DIR" ]; then
-      echo "Ya existe $DIR; no lo sobrescribo."
-      read -r -p "Escribe otro nombre: " NOMBRE
-      continue
+# Valida NOMBRE hasta tener uno valido y libre en ~/Code. Se usa
+# tambien cuando GitHub rechaza un nombre por ocupado: ese segundo
+# nombre pasa por la misma validacion, para que no pueda traer
+# espacios ni apuntar a un proyecto local ya existente que el
+# script sobrescribiria al crear los archivos.
+pedir_nombre_valido() {
+  while true; do
+    if [[ "$NOMBRE" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
+      DIR="$HOME/Code/$NOMBRE"
+      if [ -e "$DIR" ]; then
+        echo "Ya existe $DIR; no lo sobrescribo."
+        read -r -p "Escribe otro nombre: " NOMBRE
+        continue
+      fi
+      break
     fi
-    break
-  fi
-  SUGERIDO="$(sugerir_nombre "$NOMBRE")"
-  echo "Ese nombre no sirve tal cual: debe empezar con letra y usar"
-  echo "solo letras sin acento, digitos, guion y guion bajo, sin espacios."
-  if [[ "$SUGERIDO" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
-    read -r -p "Sugerencia: $SUGERIDO  [Enter para aceptarla, o escribe otro nombre]: " RESPUESTA
-    NOMBRE="${RESPUESTA:-$SUGERIDO}"
-  else
-    read -r -p "Escribe otro nombre: " NOMBRE
-  fi
+    SUGERIDO="$(sugerir_nombre "$NOMBRE")"
+    echo "Ese nombre no sirve tal cual: debe empezar con letra y usar"
+    echo "solo letras sin acento, digitos, guion y guion bajo, sin espacios."
+    if [[ "$SUGERIDO" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]; then
+      read -r -p "Sugerencia: $SUGERIDO  [Enter para aceptarla, o escribe otro nombre]: " RESPUESTA
+      NOMBRE="${RESPUESTA:-$SUGERIDO}"
+    else
+      read -r -p "Escribe otro nombre: " NOMBRE
+    fi
+  done
+  DIR="$HOME/Code/$NOMBRE"
+  export NOMBRE
+}
+read -r -p "Nombre del proyecto nuevo: " NOMBRE
+pedir_nombre_valido
+# Catch2 es la opcion predeterminada; solo "23" elige Catch23 y
+# cualquier otra respuesta se vuelve a preguntar, no se interpreta.
+while true; do
+  read -r -p "Marco de pruebas: [Enter=Catch2 estable, 23=Catch23]: " MARCO
+  case "$MARCO" in
+    "") MARCO="2"; break ;;
+    23) break ;;
+    *) echo "Opcion no valida: Enter o 23." ;;
+  esac
 done
-export NOMBRE
-read -r -p "Marco de pruebas: [Enter=Catch2 estable, 23=Catch23]: " MARCO
-# Catch2 es la opcion predeterminada; solo "23" elige Catch23.
-[ "$MARCO" = "23" ] || MARCO="2"
 if [ "$MARCO" = "23" ]; then NOMBRE_MARCO="Catch23"; else NOMBRE_MARCO="Catch2"; fi
 # Todas las preguntas van al principio; despues el script corre solo
 # y solo vuelve a preguntar si el proceso lo necesita (un nombre
 # ocupado, una autenticacion).
-read -r -p "Repositorio en GitHub: [Enter=publico, p=privado]: " VIS
-if [ "$VIS" = "p" ]; then BANDERA="--private"; else BANDERA="--public"; fi
+while true; do
+  read -r -p "Repositorio en GitHub: [Enter=publico, p=privado]: " VIS
+  case "$VIS" in
+    "") BANDERA="--public"; break ;;
+    p|P) BANDERA="--private"; break ;;
+    *) echo "Opcion no valida: Enter o p." ;;
+  esac
+done
 
 
 # --- 1. Paquetes (pacman --needed: no reinstala lo que ya esta) ---
@@ -144,9 +172,15 @@ echo "Sesion de GitHub: $USUARIO_GH"
 while gh repo view "$USUARIO_GH/$NOMBRE" --json name >/dev/null 2>&1; do
   echo "Ya existe el repositorio $USUARIO_GH/$NOMBRE en GitHub."
   read -r -p "Escribe otro nombre: " NOMBRE
-  DIR="$HOME/Code/$NOMBRE"
-  export NOMBRE
+  # El nombre de reemplazo se valida igual que el primero: formato
+  # y que no exista ya en ~/Code.
+  pedir_nombre_valido
 done
+# URI del modulo QML de la aplicacion: un URI no admite guion ni
+# guion bajo, aunque el nombre del proyecto si. Se derivan solo
+# para el URI; el nombre del proyecto queda tal cual lo elegiste.
+NOMBRE_MODULO_QML="$(printf '%s' "$NOMBRE" | tr -d '_-')Modulo"
+export NOMBRE_MODULO_QML
 
 # --- 3b. Descargas, antes de crear el proyecto ---
 # La licencia GPL-2.0 se baja ahora, a un archivo temporal: si la red
@@ -215,6 +249,7 @@ endif()
 # su prueba y sus componentes QML en su propio CMakeLists.txt.
 enable_testing()
 include(CTest)
+BLOQUE_QT_CMAKE
 add_subdirectory(src/saludo)
 
 BLOQUE_APP_CMAKE
@@ -225,12 +260,19 @@ if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
 from pathlib import Path
 import os
 p = Path("CMakeLists.txt"); s = p.read_text(); nombre = os.environ.get("NOMBRE", "app")
-bloque = """# Aplicacion QML para Qt Creator: hola mundo en qml/Main.qml.
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick)
-qt_standard_project_setup(REQUIRES 6.5)
-qt_add_executable(APP src/main.cpp)
-qt_add_qml_module(APP URI APPModulo VERSION 1.0 QML_FILES qml/Main.qml)
-target_link_libraries(APP PRIVATE saludo saludoQml Qt6::Quick)""".replace("APP", nombre)
+modulo = os.environ.get("NOMBRE_MODULO_QML", nombre + "Modulo")
+bloque = f"""# Aplicacion QML para Qt Creator: Main.qml es el shell donde se
+# agregan los componentes QML de los modulos.
+qt_add_executable({nombre} src/main.cpp)
+qt_add_qml_module({nombre} URI {modulo} VERSION 1.0 QML_FILES qml/Main.qml)
+target_link_libraries({nombre} PRIVATE saludo saludoQmlplugin Qt6::Quick)"""
+# find_package y qt_standard_project_setup van ANTES de
+# add_subdirectory(src/saludo): el modulo usa qt_add_qml_module,
+# comando que define el componente Qml de Qt6; si Qt se busca
+# despues, CMake no conoce el comando al procesar el modulo.
+bloque_qt = """find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick)
+qt_standard_project_setup(REQUIRES 6.5)"""
+s = s.replace("BLOQUE_QT_CMAKE", bloque_qt)
 p.write_text(s.replace("BLOQUE_APP_CMAKE", bloque))
 PYEOF
 else
@@ -240,6 +282,7 @@ import os
 p = Path("CMakeLists.txt"); s = p.read_text(); nombre = os.environ.get("NOMBRE", "app")
 bloque = f"""add_executable({nombre} src/main.cpp)
 target_link_libraries({nombre} PRIVATE saludo)"""
+s = s.replace("BLOQUE_QT_CMAKE\n", "")
 p.write_text(s.replace("BLOQUE_APP_CMAKE", bloque))
 PYEOF
 fi
@@ -282,8 +325,11 @@ if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
   python3 - <<'PYEOF'
 from pathlib import Path
 p = Path("src/saludo/CMakeLists.txt"); s = p.read_text()
-bloque = """# Componente QML del modulo, dentro de su carpeta.
-qt_add_qml_module(saludoQml URI Saludo VERSION 1.0 QML_FILES qml/Saludo.qml)
+bloque = """# Componente QML del modulo, dentro de su carpeta. STATIC para
+# enlazarlo al ejecutable (via saludoQmlplugin): asi el motor QML
+# encuentra el modulo Saludo dentro del binario, sin rutas de
+# importacion que configurar en cada maquina.
+qt_add_qml_module(saludoQml STATIC URI Saludo VERSION 1.0 QML_FILES qml/Saludo.qml)
 target_link_libraries(saludoQml PRIVATE Qt6::Quick)"""
 p.write_text(s.replace("BLOQUE_QML_MODULO", bloque))
 PYEOF
@@ -311,9 +357,12 @@ cat > src/saludo/qml/Saludo.qml <<'EOF'
 import QtQuick
 import QtQuick.Controls
 
-// Componente QML del modulo saludo: muestra el saludo del nucleo.
+// Componente QML del modulo saludo. Su interfaz es explicita:
+// quien lo usa le pasa el texto; no depende de ninguna propiedad
+// invisible que otro archivo tenga que haber creado antes.
 Label {
-    text: saludo
+    required property string texto
+    text: texto
     font.pixelSize: 32
 }
 EOF
@@ -322,17 +371,22 @@ cat > src/main.cpp <<'EOF'
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QtQml/QQmlExtensionPlugin>
+
+// Referencia al plugin estatico del modulo saludo: sin ella el
+// enlazador lo descarta y "import Saludo" falla al correr.
+Q_IMPORT_QML_PLUGIN(SaludoPlugin)
 
 int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
     QQmlApplicationEngine engine;
-    engine.rootContext()->setContextProperty("saludo", QString::fromStdString(saludo()));
+    engine.rootContext()->setContextProperty("saludoTexto", QString::fromStdString(saludo()));
     engine.loadFromModule("NOMBRE_MODULO", "Main");
     if (engine.rootObjects().isEmpty()) return 1;
     return app.exec();
 }
 EOF
-sed -i "s/NOMBRE_MODULO/${NOMBRE}Modulo/g" src/main.cpp
+sed -i "s/NOMBRE_MODULO/$NOMBRE_MODULO_QML/g" src/main.cpp
 if [ "$ENTORNO" = "kirigami" ]; then
 cat > qml/Main.qml <<'EOF'
 import QtQuick
@@ -347,8 +401,9 @@ Kirigami.ApplicationWindow {
     title: "Hola mundo"
     pageStack.initialPage: Kirigami.Page {
         title: "Inicio"
-        // Shell: aqui agregas componentes QML de tus modulos.
-        Saludo { anchors.centerIn: parent }
+        // Shell: aqui agregas componentes QML de tus modulos,
+        // pasandoles sus datos por su interfaz declarada.
+        Saludo { texto: saludoTexto; anchors.centerIn: parent }
     }
 }
 EOF
@@ -363,8 +418,9 @@ ApplicationWindow {
     width: 480
     height: 320
     title: "Hola mundo"
-    // Shell: aqui agregas componentes QML de tus modulos.
-    Saludo { anchors.centerIn: parent }
+    // Shell: aqui agregas componentes QML de tus modulos,
+    // pasandoles sus datos por su interfaz declarada.
+    Saludo { texto: saludoTexto; anchors.centerIn: parent }
 }
 EOF
 fi
@@ -565,35 +621,44 @@ cp "$LICENCIA_TMP" LICENSE
 # primer push, y el proyecto no nace con un archivo sin registrar
 # que deje la copia sucia frente a GitHub.
 LOG="$DIR/log-comandos.txt"
+# El log nombra los paquetes y archivos de la opcion elegida, no
+# los de otra: es el registro de lo que este proyecto recibio.
+ARCHIVOS_QML=""
+COMANDO_EJECUTAR="./build/$NOMBRE"
+if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
+  ARCHIVOS_QML="qml/Main.qml, src/saludo/qml/Saludo.qml, "
+  COMANDO_EJECUTAR="QT_QPA_PLATFORM=offscreen timeout 3 ./build/$NOMBRE"
+fi
 cat > "$LOG" <<EOF
 Log de comandos equivalentes a tdd-crear-proyecto.sh ($NOMBRE)
 
-1. sudo pacman -Syu --needed base-devel gcc clang cmake ninja gdb lldb catch2 gcovr git github-cli kate
+1. sudo pacman -Syu --needed ${PAQUETES[*]}
    Instala o verifica el entorno TDD en Arch, sin reinstalar lo que ya esta.
 2. gh auth status   (y gh auth login si no hay sesion)
    Comprueba la sesion de GitHub antes de crear nada; tambien se
    comprueba que el nombre este libre en GitHub y se descarga la
    licencia GPL-2.0, para no dejar un proyecto a medias si algo falla.
-3. mkdir -p ~/Code/$NOMBRE/src ~/Code/$NOMBRE/tests
-   Crea el proyecto en Code, con fuentes y pruebas separadas.
-4. Crear CMakeLists.txt, src/saludo/saludo.h, src/saludo/saludo.cpp,
-   src/saludo/saludo_test.cpp, src/main.cpp, .gitignore, README.md, .kateproject,
+3. mkdir -p ~/Code/$NOMBRE/src/saludo
+   Crea el proyecto en Code; cada modulo lleva su prueba en su carpeta.
+4. Crear CMakeLists.txt, src/saludo/CMakeLists.txt, src/saludo/saludo.h,
+   src/saludo/saludo.cpp, src/saludo/saludo_test.cpp, src/main.cpp,
+   src/main_pruebas.cpp, ${ARCHIVOS_QML}.gitignore, README.md, .kateproject,
    .kateproject.build, LICENSE y log-comandos.txt
    El hola mundo, su prueba $NOMBRE_MARCO, la documentacion, Kate,
    la licencia GPL-2.0 y este log.
 5. cmake -S . -B build -G Ninja
    Configura el proyecto: fuentes aqui, compilacion en build/, Ninja.
-6. cmake --build build
-   Compila solo lo que cambio.
+6. cmake --build build -j2
+   Compila solo lo que cambio, con dos trabajos para no saturar la Dell.
 7. ctest --test-dir build --output-on-failure
    Corre las pruebas y muestra el detalle solo si alguna falla.
-8. ./build/$NOMBRE
-   Ejecuta el programa.
+8. $COMANDO_EJECUTAR
+   Ejecuta el programa (en q/k, sin ventana y con limite de 3 s,
+   solo para comprobar que la aplicacion QML arranca).
 9. git init -b main && git add -A && git commit -m "Hola mundo con su prueba (C++23, $NOMBRE_MARCO)"
    Crea el repositorio local con el primer commit.
-10. gh repo create $NOMBRE --public --source=. --push
-   Crea el repositorio en GitHub y hace el primer push
-   (--private si elegiste privado).
+10. gh repo create $NOMBRE $BANDERA --source=. --push
+   Crea el repositorio en GitHub y hace el primer push.
 EOF
 
 # --- 6. Git local ---
