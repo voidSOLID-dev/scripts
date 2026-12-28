@@ -131,11 +131,15 @@ done
 # --- 1. Paquetes (pacman --needed: no reinstala lo que ya esta) ---
 # Servidores de lenguaje para Kate: clangd (C/C++), typescript
 # (JS/TS), omnisharp (C#), python-lsp-server, gopls (Go),
-# bash-language-server y los de VS Code para CSS/HTML.
+# bash-language-server y los de VS Code para CSS/HTML. Los
+# embellecedores: clang-format (C/C++), prettier (JS/TS/CSS/HTML),
+# black (Python), shfmt (Bash) y gofmt (con go). El servidor de
+# lenguaje aporta el coloreado semantico y el formateo en Kate.
 PAQUETES=(base-devel gcc clang cmake ninja gdb lldb catch2 gcovr git github-cli kate
   typescript-language-server omnisharp-roslyn python-lsp-server
   gopls bash-language-server vscode-css-languageserver
-  vscode-html-languageserver)
+  vscode-html-languageserver
+  clang-format prettier python-black shfmt go)
 if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
   PAQUETES+=(qtcreator qt6-base qt6-declarative)
 fi
