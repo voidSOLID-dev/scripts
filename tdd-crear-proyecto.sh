@@ -129,7 +129,13 @@ done
 
 
 # --- 1. Paquetes (pacman --needed: no reinstala lo que ya esta) ---
-PAQUETES=(base-devel gcc clang cmake ninja gdb lldb catch2 gcovr git github-cli kate)
+# Servidores de lenguaje para Kate: clangd (C/C++), typescript
+# (JS/TS), omnisharp (C#), python-lsp-server, gopls (Go),
+# bash-language-server y los de VS Code para CSS/HTML.
+PAQUETES=(base-devel gcc clang cmake ninja gdb lldb catch2 gcovr git github-cli kate
+  typescript-language-server omnisharp-roslyn python-lsp-server
+  gopls bash-language-server vscode-css-languageserver
+  vscode-html-languageserver)
 if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
   PAQUETES+=(qtcreator qt6-base qt6-declarative)
 fi
@@ -138,6 +144,26 @@ if [ "$ENTORNO" = "kirigami" ]; then
 fi
 echo "Instalando/verificando paquetes: ${PAQUETES[*]}"
 sudo pacman -Syu --needed --noconfirm "${PAQUETES[@]}"
+
+# Configuracion del cliente LSP de Kate: cada servidor queda
+# registrado para su lenguaje, funcionando sin tocar nada.
+mkdir -p "$HOME/.config/kate/lspclient"
+cat > "$HOME/.config/kate/lspclient/settings.json" <<'JSON'
+{
+  "servers": {
+    "c":        { "command": ["clangd"], "rootIndicationFileNames": ["compile_commands.json", "CMakeLists.txt"] },
+    "cpp":      { "command": ["clangd"], "rootIndicationFileNames": ["compile_commands.json", "CMakeLists.txt"] },
+    "javascript": { "command": ["typescript-language-server", "--stdio"] },
+    "typescript": { "command": ["typescript-language-server", "--stdio"] },
+    "csharp":   { "command": ["omnisharp", "--languageserver"] },
+    "python":   { "command": ["pylsp"] },
+    "go":       { "command": ["gopls"] },
+    "bash":     { "command": ["bash-language-server", "start"] },
+    "css":      { "command": ["vscode-css-languageserver", "--stdio"] },
+    "html":     { "command": ["vscode-html-languageserver", "--stdio"] }
+  }
+}
+JSON
 
 # --- 2. Identidad de Git (en una maquina nueva puede no existir) ---
 # Sin user.name y user.email, "git commit" falla. Se comprueba aqui,
