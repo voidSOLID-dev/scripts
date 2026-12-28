@@ -132,14 +132,15 @@ done
 # Servidores de lenguaje para Kate: clangd (C/C++), typescript
 # (JS/TS), omnisharp (C#), python-lsp-server, gopls (Go),
 # bash-language-server y los de VS Code para CSS/HTML. Los
-# embellecedores: clang-format (C/C++), prettier (JS/TS/CSS/HTML),
+# embellecedores: clang-format viene dentro de clang (C/C++),
+# prettier (JS/TS/CSS/HTML),
 # black (Python), shfmt (Bash) y gofmt (con go). El servidor de
 # lenguaje aporta el coloreado semantico y el formateo en Kate.
 PAQUETES=(base-devel gcc clang cmake ninja gdb lldb catch2 gcovr git github-cli kate
-  typescript-language-server omnisharp-roslyn python-lsp-server
+  typescript-language-server python-lsp-server
   gopls bash-language-server vscode-css-languageserver
   vscode-html-languageserver
-  clang-format prettier python-black shfmt go)
+  prettier python-black shfmt go)
 if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
   PAQUETES+=(qtcreator qt6-base qt6-declarative)
 fi
@@ -148,6 +149,11 @@ if [ "$ENTORNO" = "kirigami" ]; then
 fi
 echo "Instalando/verificando paquetes: ${PAQUETES[*]}"
 sudo pacman -Syu --needed --noconfirm "${PAQUETES[@]}"
+
+# El servidor de C# no esta en los repos oficiales: va por AUR.
+if command -v yay >/dev/null 2>&1; then
+  yay -S --needed --noconfirm omnisharp-roslyn-bin || true
+fi
 
 # Configuracion del cliente LSP de Kate: cada servidor queda
 # registrado para su lenguaje, funcionando sin tocar nada.
