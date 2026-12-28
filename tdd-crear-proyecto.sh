@@ -181,14 +181,19 @@ cat > "$HOME/.local/share/org.kde.syntax-highlighting/syntax/comments.xml" <<'XM
     </contexts>
     <itemDatas>
       <itemData name="Normal" defStyleNum="dsComment" />
-      <itemData name="Requisito" defStyleNum="dsComment" color="#d32f2f" bold="true" />
-      <itemData name="Nota" defStyleNum="dsComment" color="#757575" italic="true" />
-      <itemData name="Dialogo" defStyleNum="dsComment" color="#2e7d32" />
+      <itemData name="Requisito" defStyleNum="dsComment" color="#ff5252" bold="true" />
+      <itemData name="Nota" defStyleNum="dsComment" color="#b0bec5" italic="true" />
+      <itemData name="Dialogo" defStyleNum="dsComment" color="#69f0ae" />
     </itemDatas>
   </highlighting>
 </language>
 XML
 rm -f "$HOME"/.local/share/org.kde.syntax-highlighting/syntax/comentarios-*.xml
+
+# Tema nocturno de Kate con colores de alto contraste.
+mkdir -p "$HOME/.config"
+kwriteconfig6 --file katerc --group "KTextEditor Renderer" --key "Color Theme" "Breeze Dark" 2>/dev/null || true
+kwriteconfig6 --file katerc --group UiSettings --key ColorScheme "BreezeDark" 2>/dev/null || true
 
 # Configuracion del cliente LSP de Kate: cada servidor queda
 # registrado para su lenguaje, funcionando sin tocar nada.
