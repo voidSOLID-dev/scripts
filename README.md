@@ -8,3 +8,7 @@ Cada script documenta con comentarios, dentro de el, lo que hace.
   Linux (idempotente), pide el nombre de un proyecto nuevo, lo crea en
   `~/Code/<nombre>` con hola mundo y su prueba Catch2, compila, corre
   la prueba y guia para subirlo a GitHub.
+- `qtcreator-entorno.sh` — instala o repara el entorno de Qt Creator
+  en Arch Linux sin hacer ruido: primero muestra si ya esta instalado,
+  lista dependencias y configuracion con lo que hay y lo que falta, y
+  pregunta antes de instalar o reinstalar. Con `--revisar` solo revisa.
