@@ -155,6 +155,36 @@ if command -v yay >/dev/null 2>&1; then
   yay -S --needed --noconfirm omnisharp-roslyn-bin || true
 fi
 
+
+# Colores de comentario propios en Kate, por prefijo:
+#   // REQUISITO: rojo  (requisito funcional aun no implementado)
+#   // NOTA:      gris  (por que se tomo una decision)
+#   // DIALOGO:   verde (conversacion con otro programador)
+mkdir -p "$HOME/.local/share/org.kde.syntax-highlighting/syntax"
+for LENGUAJE in cpp csharp javascript typescript go python bash css html; do
+cat > "$HOME/.local/share/org.kde.syntax-highlighting/syntax/comentarios-$LENGUAJE.xml" <<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<language name="Comentarios $LENGUAJE" version="1" kateversion="5.0" section="Other" extensions="" mimetype="">
+  <highlighting>
+    <contexts>
+      <context name="Normal" attribute="Normal" lineEndContext="#stay">
+        <RegExpr attribute="Requisito" context="#stay" String="//\\s*REQUISITO:.*$" />
+        <RegExpr attribute="Nota" context="#stay" String="//\\s*NOTA:.*$" />
+        <RegExpr attribute="Dialogo" context="#stay" String="//\\s*DIALOGO:.*$" />
+        <IncludeRules context="##$LENGUAJE" />
+      </context>
+    </contexts>
+    <itemDatas>
+      <itemData name="Normal" defStyleNum="dsNormal" />
+      <itemData name="Requisito" defStyleNum="dsComment" color="#d32f2f" bold="true" />
+      <itemData name="Nota" defStyleNum="dsComment" color="#757575" italic="true" />
+      <itemData name="Dialogo" defStyleNum="dsComment" color="#2e7d32" />
+    </itemDatas>
+  </highlighting>
+</language>
+XML
+done
+
 # Configuracion del cliente LSP de Kate: cada servidor queda
 # registrado para su lenguaje, funcionando sin tocar nada.
 mkdir -p "$HOME/.config/kate/lspclient"
