@@ -5,7 +5,10 @@
 # Que hace:
 #   1. Configura un entorno TDD maduro en C++23 sobre Arch Linux:
 #      GCC, Clang, CMake, Ninja, GDB, LLDB, Catch2, gcovr, Git,
-#      GitHub CLI y Kate. Usa "pacman --needed", asi que es idempotente:
+#      GitHub CLI y Kate, con los servidores de lenguaje de JS, TS,
+#      C#, C, C++, Python, Go, Bash, CSS y HTML, sus embellecedores,
+#      los colores de comentario REQUISITO/NOTA/DIALOGO y el tema
+#      nocturno Breeze Dark. Usa "pacman --needed", asi que es idempotente:
 #      puede correrse varias veces en la misma maquina sin reinstalar
 #      ni romper nada.
 #   2. Pide el nombre de un proyecto nuevo y lo crea en ~/Code/<nombre>
@@ -133,14 +136,16 @@ done
 # (JS/TS), omnisharp (C#), python-lsp-server, gopls (Go),
 # bash-language-server y los de VS Code para CSS/HTML. Los
 # embellecedores: clang-format viene dentro de clang (C/C++),
-# prettier (JS/TS/CSS/HTML),
-# black (Python), shfmt (Bash) y gofmt (con go). El servidor de
-# lenguaje aporta el coloreado semantico y el formateo en Kate.
+# prettier (JS/TS, lo usa el plugin de formateo de Kate),
+# autopep8 (Python: es el que usa ese plugin; black queda para
+# consola), shfmt (Bash, lo usa bash-language-server) y gofmt
+# (con go). El servidor de lenguaje aporta el coloreado semantico,
+# el renombrado y las referencias en Kate.
 PAQUETES=(base-devel gcc clang cmake ninja gdb lldb catch2 gcovr git github-cli kate
   typescript-language-server python-lsp-server
   gopls bash-language-server vscode-css-languageserver
   vscode-html-languageserver
-  prettier python-black shfmt go)
+  prettier python-black autopep8 shfmt go)
 if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
   PAQUETES+=(qtcreator qt6-base qt6-declarative)
 fi
@@ -151,8 +156,19 @@ echo "Instalando/verificando paquetes: ${PAQUETES[*]}"
 sudo pacman -Syu --needed --noconfirm "${PAQUETES[@]}"
 
 # El servidor de C# no esta en los repos oficiales: va por AUR.
+# Si no hay yay o la instalacion falla, se avisa en voz alta: en
+# silencio, el script terminaria bien y C# quedaria sin servidor
+# sin que nadie se enterara (en una maquina recien instalada yay
+# todavia no existe).
 if command -v yay >/dev/null 2>&1; then
-  yay -S --needed --noconfirm omnisharp-roslyn-bin || true
+  if ! yay -S --needed --noconfirm omnisharp-roslyn-bin; then
+    echo "AVISO: no se pudo instalar omnisharp-roslyn-bin desde AUR;"
+    echo "C# quedara sin servidor de lenguaje en Kate."
+  fi
+else
+  echo "AVISO: no hay yay en esta maquina, asi que no instalo el"
+  echo "servidor de C# (omnisharp-roslyn-bin, de AUR). Instala yay"
+  echo "y vuelve a correr el script para tenerlo."
 fi
 
 
@@ -197,23 +213,72 @@ kwriteconfig6 --file katerc --group UiSettings --key ColorScheme "BreezeDark" 2>
 
 # Configuracion del cliente LSP de Kate: cada servidor queda
 # registrado para su lenguaje, funcionando sin tocar nada.
+# Formato nuevo de Kate 26.12: cada lenguaje lleva su
+# highlightingModeRegex y un subobjeto "servers" con el servidor.
+# El formato anterior (command directo bajo el lenguaje) ya no se
+# lee: Kate avisa "Found old LSP config format" y no arranca
+# ningun servidor de los escritos asi. Ojo con CSS y HTML: el
+# paquete se llama vscode-css-languageserver, pero el ejecutable
+# que instala Arch es vscode-css-language-server, con guion.
 mkdir -p "$HOME/.config/kate/lspclient"
 cat > "$HOME/.config/kate/lspclient/settings.json" <<'JSON'
 {
   "servers": {
-    "c":        { "command": ["clangd"], "rootIndicationFileNames": ["compile_commands.json", "CMakeLists.txt"] },
-    "cpp":      { "command": ["clangd"], "rootIndicationFileNames": ["compile_commands.json", "CMakeLists.txt"] },
-    "javascript": { "command": ["typescript-language-server", "--stdio"] },
-    "typescript": { "command": ["typescript-language-server", "--stdio"] },
-    "csharp":   { "command": ["omnisharp", "--languageserver"] },
-    "python":   { "command": ["pylsp"] },
-    "go":       { "command": ["gopls"] },
-    "bash":     { "command": ["bash-language-server", "start"] },
-    "css":      { "command": ["vscode-css-languageserver", "--stdio"] },
-    "html":     { "command": ["vscode-html-languageserver", "--stdio"] }
+    "c": {
+      "highlightingModeRegex": "^(C|ANSI C89|Objective-C)$",
+      "servers": { "clangd": { "command": ["clangd"], "rootIndicationFileNames": ["compile_commands.json", "CMakeLists.txt"] } }
+    },
+    "cpp": {
+      "highlightingModeRegex": "^(C\\+\\+|ISO C\\+\\+|Objective-C\\+\\+)$",
+      "servers": { "clangd": { "command": ["clangd"], "rootIndicationFileNames": ["compile_commands.json", "CMakeLists.txt"] } }
+    },
+    "javascript": {
+      "highlightingModeRegex": "^JavaScript.*$",
+      "servers": { "typescript-language-server": { "command": ["typescript-language-server", "--stdio"] } }
+    },
+    "typescript": {
+      "highlightingModeRegex": "^TypeScript.*$",
+      "servers": { "typescript-language-server": { "command": ["typescript-language-server", "--stdio"] } }
+    },
+    "c-sharp": {
+      "highlightingModeRegex": "^C#$",
+      "servers": { "omnisharp": { "command": ["omnisharp", "--languageserver"] } }
+    },
+    "python": {
+      "highlightingModeRegex": "^Python$",
+      "servers": { "pylsp": { "command": ["pylsp"] } }
+    },
+    "go": {
+      "highlightingModeRegex": "^Go$",
+      "servers": { "gopls": { "command": ["gopls"] } }
+    },
+    "bash": {
+      "highlightingModeRegex": "^Bash$",
+      "servers": { "bash-language-server": { "command": ["bash-language-server", "start"] } }
+    },
+    "css": {
+      "highlightingModeRegex": "^CSS.*$",
+      "servers": { "vscode-css-language-server": { "command": ["vscode-css-language-server", "--stdio"] } }
+    },
+    "html": {
+      "highlightingModeRegex": "^HTML.*$",
+      "servers": { "vscode-html-language-server": { "command": ["vscode-html-language-server", "--stdio"] } }
+    }
   }
 }
 JSON
+
+# Comprobacion visible: cada servidor registrado debe existir como
+# ejecutable. Si falta alguno, se nombra aqui en vez de descubrirlo
+# en Kate como un lenguaje que "no hace nada".
+for SERVIDOR in clangd typescript-language-server omnisharp pylsp \
+    gopls bash-language-server vscode-css-language-server \
+    vscode-html-language-server; do
+  if ! command -v "$SERVIDOR" >/dev/null 2>&1; then
+    echo "AVISO: falta el ejecutable $SERVIDOR; su lenguaje quedara"
+    echo "sin servidor de lenguaje en Kate hasta instalarlo."
+  fi
+done
 
 # --- 2. Identidad de Git (en una maquina nueva puede no existir) ---
 # Sin user.name y user.email, "git commit" falla. Se comprueba aqui,
@@ -710,30 +775,42 @@ Log de comandos equivalentes a tdd-crear-proyecto.sh ($NOMBRE)
 
 1. sudo pacman -Syu --needed ${PAQUETES[*]}
    Instala o verifica el entorno TDD en Arch, sin reinstalar lo que ya esta.
-2. gh auth status   (y gh auth login si no hay sesion)
+   Incluye los servidores de lenguaje de Kate y los embellecedores.
+2. yay -S --needed omnisharp-roslyn-bin   (si hay yay; si no, se avisa)
+   El servidor de C# no esta en los repos oficiales: va por AUR.
+3. Crear ~/.local/share/org.kde.syntax-highlighting/syntax/comments.xml
+   Sobrescribe la definicion Comments que todos los lenguajes incluyen:
+   REQUISITO en rojo, NOTA en gris y DIALOGO en verde, en todo lenguaje.
+4. kwriteconfig6 --file katerc --group "KTextEditor Renderer" --key "Color Theme" "Breeze Dark"
+   Tema nocturno de Kate con colores de alto contraste.
+5. Crear ~/.config/kate/lspclient/settings.json
+   Registra cada servidor de lenguaje en Kate, en el formato nuevo
+   (highlightingModeRegex y subobjeto servers por lenguaje), y se
+   comprueba que cada ejecutable exista, avisando si falta alguno.
+6. gh auth status   (y gh auth login si no hay sesion)
    Comprueba la sesion de GitHub antes de crear nada; tambien se
    comprueba que el nombre este libre en GitHub y se descarga la
    licencia GPL-2.0, para no dejar un proyecto a medias si algo falla.
-3. mkdir -p ~/Code/$NOMBRE/src/saludo
+7. mkdir -p ~/Code/$NOMBRE/src/saludo
    Crea el proyecto en Code; cada modulo lleva su prueba en su carpeta.
-4. Crear CMakeLists.txt, src/saludo/CMakeLists.txt, src/saludo/saludo.h,
+8. Crear CMakeLists.txt, src/saludo/CMakeLists.txt, src/saludo/saludo.h,
    src/saludo/saludo.cpp, src/saludo/saludo_test.cpp, src/main.cpp,
    src/main_pruebas.cpp, ${ARCHIVOS_QML}.gitignore, README.md, .kateproject,
    .kateproject.build, LICENSE y log-comandos.txt
    El hola mundo, su prueba $NOMBRE_MARCO, la documentacion, Kate,
    la licencia GPL-2.0 y este log.
-5. cmake -S . -B build -G Ninja
+9. cmake -S . -B build -G Ninja
    Configura el proyecto: fuentes aqui, compilacion en build/, Ninja.
-6. cmake --build build -j2
+10. cmake --build build -j2
    Compila solo lo que cambio, con dos trabajos para no saturar la Dell.
-7. ctest --test-dir build --output-on-failure
+11. ctest --test-dir build --output-on-failure
    Corre las pruebas y muestra el detalle solo si alguna falla.
-8. $COMANDO_EJECUTAR
+12. $COMANDO_EJECUTAR
    Ejecuta el programa (en q/k, sin ventana y con limite de 3 s,
    solo para comprobar que la aplicacion QML arranca).
-9. git init -b main && git add -A && git commit -m "Hola mundo con su prueba (C++23, $NOMBRE_MARCO)"
+13. git init -b main && git add -A && git commit -m "Hola mundo con su prueba (C++23, $NOMBRE_MARCO)"
    Crea el repositorio local con el primer commit.
-10. gh repo create $NOMBRE $BANDERA --source=. --push
+14. gh repo create $NOMBRE $BANDERA --source=. --push
    Crea el repositorio en GitHub y hace el primer push.
 EOF
 
