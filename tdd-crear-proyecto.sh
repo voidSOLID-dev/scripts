@@ -161,22 +161,26 @@ fi
 #   // NOTA:      gris  (por que se tomo una decision)
 #   // DIALOGO:   verde (conversacion con otro programador)
 mkdir -p "$HOME/.local/share/org.kde.syntax-highlighting/syntax"
-for PAR in "cpp:C++:*.cpp;*.h;*.hpp;*.cc" "csharp:C#:*.cs" "javascript:JavaScript:*.js;*.mjs" "typescript:TypeScript:*.ts" "go:Go:*.go" "python:Python:*.py" "bash:Bash:*.sh" "css:CSS:*.css" "html:HTML:*.html"; do
-LENGUAJE="${PAR%%:*}"; RESTO="${PAR#*:}"; NOMBRE_KATE="${RESTO%%:*}"; EXTENSIONES="${RESTO#*:}"
-cat > "$HOME/.local/share/org.kde.syntax-highlighting/syntax/comentarios-$LENGUAJE.xml" <<XML
+# Se sobrescribe la definicion Comments que todos los lenguajes
+# incluyen dentro de sus comentarios: asi los colores aplican en
+# todos sin reemplazar la definicion de ningun lenguaje.
+cat > "$HOME/.local/share/org.kde.syntax-highlighting/syntax/comments.xml" <<'XML'
 <?xml version="1.0" encoding="UTF-8"?>
-<language name="Comentarios $LENGUAJE" version="2" kateversion="5.0" section="Other" extensions="$EXTENSIONES" mimetype="" priority="10">
+<!DOCTYPE language>
+<language name="Comments" version="99" kateversion="5.0" section="Other" extensions="" mimetype="" hidden="true">
   <highlighting>
     <contexts>
       <context name="Normal" attribute="Normal" lineEndContext="#stay">
-        <RegExpr attribute="Requisito" context="#stay" String="//\\s*REQUISITO:.*$" />
-        <RegExpr attribute="Nota" context="#stay" String="//\\s*NOTA:.*$" />
-        <RegExpr attribute="Dialogo" context="#stay" String="//\\s*DIALOGO:.*$" />
-        <IncludeRules context="##$NOMBRE_KATE" />
+        <RegExpr attribute="Requisito" context="#stay" String="REQUISITO:.*$" />
+        <RegExpr attribute="Nota" context="#stay" String="NOTA:.*$" />
+        <RegExpr attribute="Dialogo" context="#stay" String="DIALOGO:.*$" />
+        <IncludeRules context="##Modelines" />
+        <IncludeRules context="##SPDX-Comments" />
+        <IncludeRules context="##Alerts" />
       </context>
     </contexts>
     <itemDatas>
-      <itemData name="Normal" defStyleNum="dsNormal" />
+      <itemData name="Normal" defStyleNum="dsComment" />
       <itemData name="Requisito" defStyleNum="dsComment" color="#d32f2f" bold="true" />
       <itemData name="Nota" defStyleNum="dsComment" color="#757575" italic="true" />
       <itemData name="Dialogo" defStyleNum="dsComment" color="#2e7d32" />
@@ -184,7 +188,7 @@ cat > "$HOME/.local/share/org.kde.syntax-highlighting/syntax/comentarios-$LENGUA
   </highlighting>
 </language>
 XML
-done
+rm -f "$HOME"/.local/share/org.kde.syntax-highlighting/syntax/comentarios-*.xml
 
 # Configuracion del cliente LSP de Kate: cada servidor queda
 # registrado para su lenguaje, funcionando sin tocar nada.
