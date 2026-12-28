@@ -161,8 +161,8 @@ fi
 #   // NOTA:      gris  (por que se tomo una decision)
 #   // DIALOGO:   verde (conversacion con otro programador)
 mkdir -p "$HOME/.local/share/org.kde.syntax-highlighting/syntax"
-for PAR in "cpp:*.cpp;*.h;*.hpp;*.cc" "csharp:*.cs" "javascript:*.js;*.mjs" "typescript:*.ts" "go:*.go" "python:*.py" "bash:*.sh" "css:*.css" "html:*.html"; do
-LENGUAJE="${PAR%%:*}"; EXTENSIONES="${PAR#*:}"
+for PAR in "cpp:C++:*.cpp;*.h;*.hpp;*.cc" "csharp:C#:*.cs" "javascript:JavaScript:*.js;*.mjs" "typescript:TypeScript:*.ts" "go:Go:*.go" "python:Python:*.py" "bash:Bash:*.sh" "css:CSS:*.css" "html:HTML:*.html"; do
+LENGUAJE="${PAR%%:*}"; RESTO="${PAR#*:}"; NOMBRE_KATE="${RESTO%%:*}"; EXTENSIONES="${RESTO#*:}"
 cat > "$HOME/.local/share/org.kde.syntax-highlighting/syntax/comentarios-$LENGUAJE.xml" <<XML
 <?xml version="1.0" encoding="UTF-8"?>
 <language name="Comentarios $LENGUAJE" version="2" kateversion="5.0" section="Other" extensions="$EXTENSIONES" mimetype="" priority="10">
@@ -172,7 +172,7 @@ cat > "$HOME/.local/share/org.kde.syntax-highlighting/syntax/comentarios-$LENGUA
         <RegExpr attribute="Requisito" context="#stay" String="//\\s*REQUISITO:.*$" />
         <RegExpr attribute="Nota" context="#stay" String="//\\s*NOTA:.*$" />
         <RegExpr attribute="Dialogo" context="#stay" String="//\\s*DIALOGO:.*$" />
-        <IncludeRules context="##$LENGUAJE" />
+        <IncludeRules context="##$NOMBRE_KATE" />
       </context>
     </contexts>
     <itemDatas>
