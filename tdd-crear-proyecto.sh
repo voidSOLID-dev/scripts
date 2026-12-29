@@ -41,7 +41,7 @@
 #   ./tdd-crear-proyecto.sh
 #
 # Ciclo TDD diario dentro del proyecto:
-#   cmake --build build && ctest --test-dir build --output-on-failure
+#   cmake --build build -j2 && ctest --test-dir build --output-on-failure
 # =============================================================================
 set -euo pipefail
 
@@ -156,18 +156,20 @@ echo "Instalando/verificando paquetes: ${PAQUETES[*]}"
 sudo pacman -Syu --needed --noconfirm "${PAQUETES[@]}"
 
 # El servidor de C# no esta en los repos oficiales: va por AUR.
+# El paquete que AUR lista hoy es omnisharp-roslyn (sin -bin);
+# pedir el nombre con -bin haria fallar a yay sin instalar nada.
 # Si no hay yay o la instalacion falla, se avisa en voz alta: en
 # silencio, el script terminaria bien y C# quedaria sin servidor
 # sin que nadie se enterara (en una maquina recien instalada yay
 # todavia no existe).
 if command -v yay >/dev/null 2>&1; then
-  if ! yay -S --needed --noconfirm omnisharp-roslyn-bin; then
-    echo "AVISO: no se pudo instalar omnisharp-roslyn-bin desde AUR;"
+  if ! yay -S --needed --noconfirm omnisharp-roslyn; then
+    echo "AVISO: no se pudo instalar omnisharp-roslyn desde AUR;"
     echo "C# quedara sin servidor de lenguaje en Kate."
   fi
 else
   echo "AVISO: no hay yay en esta maquina, asi que no instalo el"
-  echo "servidor de C# (omnisharp-roslyn-bin, de AUR). Instala yay"
+  echo "servidor de C# (omnisharp-roslyn, de AUR). Instala yay"
   echo "y vuelve a correr el script para tenerlo."
 fi
 
@@ -220,8 +222,19 @@ kwriteconfig6 --file katerc --group UiSettings --key ColorScheme "BreezeDark" 2>
 # ningun servidor de los escritos asi. Ojo con CSS y HTML: el
 # paquete se llama vscode-css-languageserver, pero el ejecutable
 # que instala Arch es vscode-css-language-server, con guion.
+# El ejecutable de OmniSharp puede llamarse omnisharp u OmniSharp
+# segun el paquete; se registra en Kate el que exista de verdad,
+# no el que suponemos. Si no hay ninguno, se avisa abajo y queda
+# el nombre en minuscula como referencia de lo que falta.
+OMNISHARP_CMD="omnisharp"
+if ! command -v omnisharp >/dev/null 2>&1 && command -v OmniSharp >/dev/null 2>&1; then
+  OMNISHARP_CMD="OmniSharp"
+fi
+# Ojo: el heredoc va sin comillas para que $OMNISHARP_CMD se
+# expanda, asi que las barras del regex de C++ van cuadruplicadas
+# para que en el JSON queden dobles, como Kate las espera.
 mkdir -p "$HOME/.config/kate/lspclient"
-cat > "$HOME/.config/kate/lspclient/settings.json" <<'JSON'
+cat > "$HOME/.config/kate/lspclient/settings.json" <<JSON
 {
   "servers": {
     "c": {
@@ -229,7 +242,7 @@ cat > "$HOME/.config/kate/lspclient/settings.json" <<'JSON'
       "servers": { "clangd": { "command": ["clangd"], "rootIndicationFileNames": ["compile_commands.json", "CMakeLists.txt"] } }
     },
     "cpp": {
-      "highlightingModeRegex": "^(C\\+\\+|ISO C\\+\\+|Objective-C\\+\\+)$",
+      "highlightingModeRegex": "^(C\\\\+\\\\+|ISO C\\\\+\\\\+|Objective-C\\\\+\\\\+)$",
       "servers": { "clangd": { "command": ["clangd"], "rootIndicationFileNames": ["compile_commands.json", "CMakeLists.txt"] } }
     },
     "javascript": {
@@ -242,7 +255,7 @@ cat > "$HOME/.config/kate/lspclient/settings.json" <<'JSON'
     },
     "c-sharp": {
       "highlightingModeRegex": "^C#$",
-      "servers": { "omnisharp": { "command": ["omnisharp", "--languageserver"] } }
+      "servers": { "omnisharp": { "command": ["$OMNISHARP_CMD", "--languageserver"] } }
     },
     "python": {
       "highlightingModeRegex": "^Python$",
@@ -268,10 +281,23 @@ cat > "$HOME/.config/kate/lspclient/settings.json" <<'JSON'
 }
 JSON
 
+# El settings.json solo sirve si el plugin LSP Client esta activo.
+# Si katerc ya guarda tu lista de plugins y lspclient no esta en
+# ella, se agrega al final sin quitar ninguno. Si no hay lista
+# guardada, Kate usa sus plugins por omision y no se toca nada:
+# escribir una lista con solo lspclient apagaria los demas.
+PLUGINS_KATE="$(kreadconfig6 --file katerc --group MainWindow --key Plugins 2>/dev/null || true)"
+if [ -n "$PLUGINS_KATE" ]; then
+  case ",$PLUGINS_KATE," in
+    *,lspclient,*) ;;
+    *) kwriteconfig6 --file katerc --group MainWindow --key Plugins "$PLUGINS_KATE,lspclient" 2>/dev/null || true ;;
+  esac
+fi
+
 # Comprobacion visible: cada servidor registrado debe existir como
 # ejecutable. Si falta alguno, se nombra aqui en vez de descubrirlo
 # en Kate como un lenguaje que "no hace nada".
-for SERVIDOR in clangd typescript-language-server omnisharp pylsp \
+for SERVIDOR in clangd typescript-language-server "$OMNISHARP_CMD" pylsp \
     gopls bash-language-server vscode-css-language-server \
     vscode-html-language-server; do
   if ! command -v "$SERVIDOR" >/dev/null 2>&1; then
@@ -661,11 +687,12 @@ cmake -S . -B build -G Ninja
 ## Ciclo TDD diario
 Ya configurado, el ciclo de cada dia es compilar y probar:
 \`\`\`sh
-cmake --build build
+cmake --build build -j2
 ctest --test-dir build --output-on-failure
 ./build/$NOMBRE
 \`\`\`
-- \`cmake --build build\` compila solo lo que cambio.
+- \`cmake --build build -j2\` compila solo lo que cambio, con dos
+  trabajos: en la Dell, compilar en todos los nucleos la congela.
 - \`ctest\` corre las pruebas; \`--output-on-failure\` muestra el
   detalle solo cuando una prueba falla.
 - El ultimo comando ejecuta el programa.
@@ -673,14 +700,14 @@ ctest --test-dir build --output-on-failure
 El mismo ciclo diario en un solo comando (compila y, solo si compila
 bien, corre las pruebas):
 \`\`\`sh
-cmake --build build && ctest --test-dir build --output-on-failure
+cmake --build build -j2 && ctest --test-dir build --output-on-failure
 \`\`\`
 
 ## Cobertura (cuando quieras medirla)
 En una carpeta aparte, para no mezclarla con el ciclo diario:
 \`\`\`sh
 cmake -S . -B build-cobertura -G Ninja -DCOBERTURA=ON
-cmake --build build-cobertura
+cmake --build build-cobertura -j2
 ctest --test-dir build-cobertura
 gcovr --root . build-cobertura
 \`\`\`
@@ -716,17 +743,17 @@ cat > .kateproject.build <<EOF
             "name": "$NOMBRE",
             "targets": [
                 {
-                    "build_cmd": "cmake -S . -B build -G Ninja && cmake --build build",
+                    "build_cmd": "cmake -S . -B build -G Ninja && cmake --build build -j2",
                     "name": "Compilar",
                     "run_cmd": "./build/$NOMBRE"
                 },
                 {
-                    "build_cmd": "cmake --build build && ctest --test-dir build --output-on-failure",
+                    "build_cmd": "cmake --build build -j2 && ctest --test-dir build --output-on-failure",
                     "name": "Pruebas",
                     "run_cmd": "ctest --test-dir build --output-on-failure"
                 },
                 {
-                    "build_cmd": "cmake --build build",
+                    "build_cmd": "cmake --build build -j2",
                     "name": "Ejecutar",
                     "run_cmd": "./build/$NOMBRE"
                 }
@@ -776,7 +803,7 @@ Log de comandos equivalentes a tdd-crear-proyecto.sh ($NOMBRE)
 1. sudo pacman -Syu --needed ${PAQUETES[*]}
    Instala o verifica el entorno TDD en Arch, sin reinstalar lo que ya esta.
    Incluye los servidores de lenguaje de Kate y los embellecedores.
-2. yay -S --needed omnisharp-roslyn-bin   (si hay yay; si no, se avisa)
+2. yay -S --needed omnisharp-roslyn   (si hay yay; si no, se avisa)
    El servidor de C# no esta en los repos oficiales: va por AUR.
 3. Crear ~/.local/share/org.kde.syntax-highlighting/syntax/comments.xml
    Sobrescribe la definicion Comments que todos los lenguajes incluyen:
@@ -785,8 +812,12 @@ Log de comandos equivalentes a tdd-crear-proyecto.sh ($NOMBRE)
    Tema nocturno de Kate con colores de alto contraste.
 5. Crear ~/.config/kate/lspclient/settings.json
    Registra cada servidor de lenguaje en Kate, en el formato nuevo
-   (highlightingModeRegex y subobjeto servers por lenguaje), y se
+   (highlightingModeRegex y subobjeto servers por lenguaje), con el
+   ejecutable de OmniSharp que exista (omnisharp u OmniSharp), y se
    comprueba que cada ejecutable exista, avisando si falta alguno.
+   Si katerc ya guarda una lista de plugins sin lspclient, se le
+   agrega lspclient sin quitar ninguno; sin lista guardada no se
+   toca, para no apagar los plugins por omision de Kate.
 6. gh auth status   (y gh auth login si no hay sesion)
    Comprueba la sesion de GitHub antes de crear nada; tambien se
    comprueba que el nombre este libre en GitHub y se descarga la
@@ -832,10 +863,10 @@ cat <<EOF
 
 Listo: el proyecto compila, la prueba pasa y ya esta en GitHub.
 Ciclo TDD diario (ya configurado, compilar y probar):
-  cmake --build build
+  cmake --build build -j2
   ctest --test-dir build --output-on-failure
 El mismo ciclo en un solo comando:
-  cmake --build build && ctest --test-dir build --output-on-failure
+  cmake --build build -j2 && ctest --test-dir build --output-on-failure
 El README del proyecto explica que hace cada cosa, paso a paso.
 EOF
 echo "Log de comandos equivalentes: $LOG"
