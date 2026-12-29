@@ -11,4 +11,6 @@ Cada script documenta con comentarios, dentro de el, lo que hace.
 - `qtcreator-entorno.sh` — instala o repara el entorno de Qt Creator
   en Arch Linux sin hacer ruido: primero muestra si ya esta instalado,
   lista dependencias y configuracion con lo que hay y lo que falta, y
-  pregunta antes de instalar o reinstalar. Con `--revisar` solo revisa.
+  pregunta antes de instalar o reinstalar. Incluye la documentacion
+  integrada (`qt6-doc`) y los ejemplos (`qt6-examples`). Con
+  `--revisar` solo revisa.

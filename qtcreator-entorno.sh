@@ -18,11 +18,15 @@ SOLO_REVISAR=0
 
 REGISTRO="$HOME/qtcreator-entorno.log"
 
-# Paquetes necesarios: IDE, Qt 6, QML y herramientas de compilación.
+# Paquetes necesarios: IDE, Qt 6, QML, documentación integrada
+# (qt6-doc: sin él, la ayuda de Qt Creator sale vacía; qt6-examples:
+# ejemplos en la pantalla de bienvenida) y herramientas de compilación.
 PAQUETES=(
     qtcreator
     qt6-base
     qt6-declarative
+    qt6-doc
+    qt6-examples
     base-devel
     cmake
     ninja
