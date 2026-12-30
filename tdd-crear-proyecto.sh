@@ -13,9 +13,9 @@
 #      ni romper nada.
 #   2. Pide el nombre de un proyecto nuevo y lo crea en ~/Code/<nombre>
 #      (en los equipos de Roberto los repos y proyectos viven en Code).
-#      Si ya existe, se detiene sin sobrescribir. El nombre no se
-#      transforma en silencio: si trae espacios, acentos u otros
-#      caracteres, se detiene y explica cuales se aceptan.
+#      Si ya existe, no lo sobrescribe y pide otro nombre. El nombre
+#      no se transforma en silencio: si trae espacios, acentos u otros
+#      caracteres, sugiere una version valida y tu decides.
 #      En una maquina nueva, si Git aun no tiene identidad
 #      (user.name y user.email), la pide y la guarda global antes
 #      de crear nada: sin ella el primer commit fallaria al final.
@@ -130,6 +130,26 @@ while true; do
   esac
 done
 
+# Kate abierta guarda su configuracion en memoria y la escribe al
+# salir: si corre este script con Kate abierta, al cerrarla puede
+# sobrescribir el tema y la lista de plugins que el script deje en
+# katerc, y los servidores nuevos no se leen hasta reabrirla. Se
+# avisa aqui, con las demas preguntas, antes de instalar nada.
+if command -v pgrep >/dev/null 2>&1 && pgrep -x kate >/dev/null 2>&1; then
+  echo "Kate esta abierta. Cierrala antes de seguir: al salir escribe"
+  echo "su configuracion y puede pisar el tema y los plugins que este"
+  echo "script configure. Al terminar el script, abrela de nuevo."
+  while pgrep -x kate >/dev/null 2>&1; do
+    read -r -p "[Enter cuando la hayas cerrado, s=seguir de todos modos]: " RESPUESTA_KATE
+    case "$RESPUESTA_KATE" in
+      s|S) echo "Siguiendo con Kate abierta: el tema y los plugins"; \
+           echo "pueden no quedar aplicados hasta cerrar y reabrir Kate."; break ;;
+      "") ;;
+      *) echo "Opcion no valida: Enter o s." ;;
+    esac
+  done
+fi
+
 
 # --- 1. Paquetes (pacman --needed: no reinstala lo que ya esta) ---
 # Servidores de lenguaje para Kate: clangd (C/C++), typescript
@@ -234,7 +254,12 @@ fi
 # expanda, asi que las barras del regex de C++ van cuadruplicadas
 # para que en el JSON queden dobles, como Kate las espera.
 mkdir -p "$HOME/.config/kate/lspclient"
-cat > "$HOME/.config/kate/lspclient/settings.json" <<JSON
+# Se escribe primero a un archivo .nuevo y solo se pone en su sitio
+# al final: si ya tenias un settings.json con servidores tuyos, el
+# anterior se guarda como respaldo con fecha en vez de perderse en
+# silencio al correr el script otra vez.
+AJUSTES_LSP="$HOME/.config/kate/lspclient/settings.json"
+cat > "$AJUSTES_LSP.nuevo" <<JSON
 {
   "servers": {
     "c": {
@@ -280,6 +305,13 @@ cat > "$HOME/.config/kate/lspclient/settings.json" <<JSON
   }
 }
 JSON
+if [ -f "$AJUSTES_LSP" ] && ! cmp -s "$AJUSTES_LSP" "$AJUSTES_LSP.nuevo"; then
+  RESPALDO_LSP="$AJUSTES_LSP.respaldo-$(date +%Y%m%d-%H%M%S)"
+  cp "$AJUSTES_LSP" "$RESPALDO_LSP"
+  echo "Tu settings.json anterior de Kate quedo respaldado en:"
+  echo "  $RESPALDO_LSP"
+fi
+mv "$AJUSTES_LSP.nuevo" "$AJUSTES_LSP"
 
 # El settings.json solo sirve si el plugin LSP Client esta activo.
 # Si katerc ya guarda tu lista de plugins y lspclient no esta en
@@ -336,12 +368,32 @@ if ! gh auth status >/dev/null 2>&1; then
 fi
 USUARIO_GH="$(gh api user -q .login)"
 echo "Sesion de GitHub: $USUARIO_GH"
-while gh repo view "$USUARIO_GH/$NOMBRE" --json name >/dev/null 2>&1; do
-  echo "Ya existe el repositorio $USUARIO_GH/$NOMBRE en GitHub."
-  read -r -p "Escribe otro nombre: " NOMBRE
-  # El nombre de reemplazo se valida igual que el primero: formato
-  # y que no exista ya en ~/Code.
-  pedir_nombre_valido
+# Ojo: que "gh repo view" falle no prueba que el nombre este libre.
+# Solo el error "Could not resolve to a Repository" significa que
+# ese repositorio no existe. Un fallo de red o de sesion tambien
+# devuelve error, y tomarlo por nombre libre dejaba crear y compilar
+# todo el proyecto para morir al final en "gh repo create", con el
+# nombre ya ocupado en ~/Code. Ante cualquier otro error se aborta
+# aqui, antes de crear nada, y se muestra el error tal cual.
+while true; do
+  if SALIDA_GH="$(gh repo view "$USUARIO_GH/$NOMBRE" --json name 2>&1)"; then
+    echo "Ya existe el repositorio $USUARIO_GH/$NOMBRE en GitHub."
+    read -r -p "Escribe otro nombre: " NOMBRE
+    # El nombre de reemplazo se valida igual que el primero: formato
+    # y que no exista ya en ~/Code.
+    pedir_nombre_valido
+    continue
+  fi
+  case "$SALIDA_GH" in
+    *"Could not resolve to a Repository"*) break ;;
+    *)
+      echo "No pude comprobar si el nombre $NOMBRE esta libre en GitHub:"
+      echo "$SALIDA_GH"
+      echo "Abortando antes de crear el proyecto; revisa la red o la"
+      echo "sesion de GitHub y vuelve a correr el script."
+      exit 1
+      ;;
+  esac
 done
 # URI del modulo QML de la aplicacion: un URI no admite guion ni
 # guion bajo, aunque el nombre del proyecto si. Se derivan solo
@@ -471,8 +523,13 @@ if [ "$MARCO" = "23" ]; then
 from pathlib import Path
 p = Path("src/saludo/CMakeLists.txt"); s = p.read_text()
 bloque = """# Catch23 (prelanzamiento, para C++23): se baja de GitHub al configurar.
+# El commit va fijado, no "main": Catch23 aun no tiene versiones y su
+# interfaz cambia; con main flotante, un proyecto recien creado podia
+# dejar de compilar de un dia para otro sin tocar tu codigo. Este es
+# el commit contra el que se escribio src/main_pruebas.cpp
+# (2026-12-30); actualizalo a mano cuando quieras, probando despues.
 include(FetchContent)
-FetchContent_Declare(Catch23 GIT_REPOSITORY https://github.com/philsquared/Catch23.git GIT_TAG main)
+FetchContent_Declare(Catch23 GIT_REPOSITORY https://github.com/philsquared/Catch23.git GIT_TAG 062802f6a6e7d9e7646e34f654c60a7747de7fc2)
 FetchContent_MakeAvailable(Catch23)
 target_link_libraries(saludo_pruebas PRIVATE saludo Catch23 Catchkit)"""
 p.write_text(s.replace("BLOQUE_MARCO_CMAKE", bloque))
@@ -602,22 +659,39 @@ fi
 
 if [ "$MARCO" = "23" ]; then
 cat > src/main_pruebas.cpp <<'EOF'
-// Catch23 todavia no trae main listo: este es el de su propio repo.
+// Catch23 todavia no trae main listo: este sigue el de su propio
+// repo, con una correccion necesaria para TDD. En el original,
+// run_tests no devuelve nada y los totales del reportero son
+// privados, asi que el programa terminaba siempre con codigo 0:
+// una prueba en rojo se veia en el texto, pero ctest la daba por
+// pasada. Aqui el reportero cuenta los fallos al cerrar cada
+// prueba y main devuelve 1 si hubo alguno: el rojo tambien vive
+// en el codigo de salida, que es lo que ctest y Kate miran.
 #include "catch23/main.h"
 #include "catch23/console_reporter.h"
 #include "catch23/runner.h"
 #include "catch23/config.h"
 #include "catch23/command_line.h"
 
+struct ReporteroConCodigoDeSalida : CatchKit::ConsoleReporter {
+    using CatchKit::ConsoleReporter::ConsoleReporter;
+    int fallos = 0;
+    void on_test_end(CatchKit::TestInfo const& test_info,
+                     CatchKit::Counters const& assertions) override {
+        fallos += assertions.failed;
+        CatchKit::ConsoleReporter::on_test_end(test_info, assertions);
+    }
+};
+
 int main(int argc, char** argv) {
     using namespace CatchKit;
     auto maybe_config = parse_config(argc, argv);
     if (!maybe_config) return maybe_config.error();
     auto const& config = *maybe_config;
-    auto reporter = ConsoleReporter(config.show_successful_tests ? ReportOn::AllResults : ReportOn::FailingTests);
+    auto reporter = ReporteroConCodigoDeSalida(config.show_successful_tests ? ReportOn::AllResults : ReportOn::FailingTests);
     TestRunner runner(reporter, config);
     runner.run_tests(get_test_registry());
-    return 0;
+    return reporter.fallos == 0 ? 0 : 1;
 }
 EOF
 cat > src/saludo/saludo_test.cpp <<'EOF'
@@ -694,7 +768,8 @@ ctest --test-dir build --output-on-failure
 - \`cmake --build build -j2\` compila solo lo que cambio, con dos
   trabajos: en la Dell, compilar en todos los nucleos la congela.
 - \`ctest\` corre las pruebas; \`--output-on-failure\` muestra el
-  detalle solo cuando una prueba falla.
+  detalle solo cuando una prueba falla. Si una prueba falla, ctest
+  termina con codigo distinto de cero: el rojo no es solo texto.
 - El ultimo comando ejecuta el programa.
 
 El mismo ciclo diario en un solo comando (compila y, solo si compila
@@ -792,6 +867,10 @@ LOG="$DIR/log-comandos.txt"
 # El log nombra los paquetes y archivos de la opcion elegida, no
 # los de otra: es el registro de lo que este proyecto recibio.
 ARCHIVOS_QML=""
+NOTA_CATCH23=""
+if [ "$MARCO" = "23" ]; then
+  NOTA_CATCH23=" Catch23 va fijado a un commit concreto en src/saludo/CMakeLists.txt, no a main, y src/main_pruebas.cpp devuelve 1 si una prueba falla, para que ctest no de por pasado un rojo."
+fi
 COMANDO_EJECUTAR="./build/$NOMBRE"
 if [ "$ENTORNO" = "qtcreator" ] || [ "$ENTORNO" = "kirigami" ]; then
   ARCHIVOS_QML="qml/Main.qml, src/saludo/qml/Saludo.qml, "
@@ -815,6 +894,10 @@ Log de comandos equivalentes a tdd-crear-proyecto.sh ($NOMBRE)
    (highlightingModeRegex y subobjeto servers por lenguaje), con el
    ejecutable de OmniSharp que exista (omnisharp u OmniSharp), y se
    comprueba que cada ejecutable exista, avisando si falta alguno.
+   Si ya habia un settings.json distinto, el anterior queda como
+   settings.json.respaldo-<fecha>, no se pierde. Y si Kate esta
+   abierta, el script avisa al principio: al salir, Kate escribe su
+   configuracion y puede pisar el tema y los plugins configurados.
    Si katerc ya guarda una lista de plugins sin lspclient, se le
    agrega lspclient sin quitar ninguno; sin lista guardada no se
    toca, para no apagar los plugins por omision de Kate.
@@ -822,6 +905,8 @@ Log de comandos equivalentes a tdd-crear-proyecto.sh ($NOMBRE)
    Comprueba la sesion de GitHub antes de crear nada; tambien se
    comprueba que el nombre este libre en GitHub y se descarga la
    licencia GPL-2.0, para no dejar un proyecto a medias si algo falla.
+   Solo el error "Could not resolve to a Repository" cuenta como
+   nombre libre; un fallo de red aborta antes de crear el proyecto.
 7. mkdir -p ~/Code/$NOMBRE/src/saludo
    Crea el proyecto en Code; cada modulo lleva su prueba en su carpeta.
 8. Crear CMakeLists.txt, src/saludo/CMakeLists.txt, src/saludo/saludo.h,
@@ -829,7 +914,7 @@ Log de comandos equivalentes a tdd-crear-proyecto.sh ($NOMBRE)
    src/main_pruebas.cpp, ${ARCHIVOS_QML}.gitignore, README.md, .kateproject,
    .kateproject.build, LICENSE y log-comandos.txt
    El hola mundo, su prueba $NOMBRE_MARCO, la documentacion, Kate,
-   la licencia GPL-2.0 y este log.
+   la licencia GPL-2.0 y este log.$NOTA_CATCH23
 9. cmake -S . -B build -G Ninja
    Configura el proyecto: fuentes aqui, compilacion en build/, Ninja.
 10. cmake --build build -j2
@@ -842,7 +927,9 @@ Log de comandos equivalentes a tdd-crear-proyecto.sh ($NOMBRE)
 13. git init -b main && git add -A && git commit -m "Hola mundo con su prueba (C++23, $NOMBRE_MARCO)"
    Crea el repositorio local con el primer commit.
 14. gh repo create $NOMBRE $BANDERA --source=. --push
-   Crea el repositorio en GitHub y hace el primer push.
+   Crea el repositorio en GitHub y hace el primer push. Si este paso
+   falla, el proyecto y su primer commit ya existen: se repite solo
+   este comando desde la carpeta del proyecto, no todo el script.
 EOF
 
 # --- 6. Git local ---
@@ -855,7 +942,17 @@ echo "Repositorio local creado en $DIR"
 # El script lo gestiona: al terminar, el repo existe en GitHub y el
 # primer push esta hecho. La sesion y que el nombre estuviera libre
 # ya se comprobaron al principio, antes de crear el proyecto.
-gh repo create "$NOMBRE" "$BANDERA" --source=. --push
+if ! gh repo create "$NOMBRE" "$BANDERA" --source=. --push; then
+  echo "El proyecto quedo creado, compilado y con su primer commit en"
+  echo "$DIR, pero no se pudo crear el repositorio en GitHub o hacer"
+  echo "el primer push. No vuelvas a correr el script con este nombre:"
+  echo "cuando la red o la sesion se arreglen, repite solo este paso:"
+  echo "  cd $DIR"
+  echo "  gh repo create $NOMBRE $BANDERA --source=. --push"
+  echo "Si te dice que el repositorio ya existe, el push es lo que"
+  echo "falta: git push -u origin main"
+  exit 1
+fi
 echo "Repositorio en GitHub listo y primer push hecho:"
 gh repo view "$USUARIO_GH/$NOMBRE" --json url -q .url
 
