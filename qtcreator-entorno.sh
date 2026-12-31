@@ -64,12 +64,12 @@ falta() { printf '  ✗ %s\n' "$1"; }
 info()  { printf '%s\n' "$1"; }
 
 paquete_instalado() {
-    # base-devel es un grupo: se revisa como grupo.
-    if [[ "$1" == "base-devel" ]]; then
-        pacman -Qg base-devel >/dev/null 2>&1
-    else
-        pacman -Q "$1" >/dev/null 2>&1
+    # base-devel hoy es un metapaquete (pacman -Q lo ve); antes era
+    # solo un grupo (pacman -Qg). Se acepta cualquiera de las dos.
+    if pacman -Q "$1" >/dev/null 2>&1; then
+        return 0
     fi
+    [[ "$1" == "base-devel" ]] && pacman -Qg base-devel >/dev/null 2>&1
 }
 
 version_paquete() {
@@ -112,10 +112,11 @@ for paquete in "${PAQUETES[@]}"; do
     TOTAL=$((TOTAL + 1))
     if paquete_instalado "$paquete"; then
         PRESENTES=$((PRESENTES + 1))
-        if [[ "$paquete" == "base-devel" ]]; then
-            ok "$paquete (grupo)"
+        version="$(version_paquete "$paquete")"
+        if [[ -n "$version" ]]; then
+            ok "$paquete $version"
         else
-            ok "$paquete $(version_paquete "$paquete")"
+            ok "$paquete (grupo)"
         fi
     else
         falta "$paquete — falta"
