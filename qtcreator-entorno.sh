@@ -125,13 +125,22 @@ for paquete in "${PAQUETES[@]}"; do
 done
 
 info ""
-info "Herramientas en el PATH:"
+info "Herramientas:"
+# En Arch, las herramientas de Qt viven en /usr/lib/qt6/bin y no todas
+# tienen atajo en /usr/bin: qmlls, por ejemplo, no está en el PATH
+# aunque qt6-declarative esté instalado. Se revisan las dos rutas.
+QT6_BIN_DIR="${QT6_BIN_DIR:-/usr/lib/qt6/bin}"
+HERRAMIENTAS_FALTAN=0
 for herramienta in qtcreator qmake6 qmlls cmake ninja g++ gdb git; do
     TOTAL=$((TOTAL + 1))
     if command -v "$herramienta" >/dev/null 2>&1; then
         PRESENTES=$((PRESENTES + 1))
         ok "$herramienta"
+    elif [[ -x "$QT6_BIN_DIR/$herramienta" ]]; then
+        PRESENTES=$((PRESENTES + 1))
+        ok "$herramienta (en $QT6_BIN_DIR)"
     else
+        HERRAMIENTAS_FALTAN=$((HERRAMIENTAS_FALTAN + 1))
         falta "$herramienta — falta (paquete ${HERRAMIENTAS[$herramienta]})"
     fi
 done
@@ -162,7 +171,7 @@ if [[ "$ESCENARIO" == "instalacion" ]]; then
     PREGUNTA="¿Inicio la instalación del entorno de Qt Creator? [s/N] "
     ACCION="instalando"
 else
-    if [[ ${#FALTAN[@]} -eq 0 ]]; then
+    if [[ ${#FALTAN[@]} -eq 0 && $HERRAMIENTAS_FALTAN -eq 0 ]]; then
         PREGUNTA="Todo está presente. ¿Reinstalo los paquetes para reparar el entorno? [s/N] "
     else
         PREGUNTA="¿Inicio la reparación instalando lo que falta? [s/N] "
